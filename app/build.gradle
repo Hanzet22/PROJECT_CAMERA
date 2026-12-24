@@ -1,40 +1,50 @@
 apply plugin: 'com.android.application'
 
+// PROJECT_CAMERA (fork of Open Camera 1.48.3 by Mark Harman, GPLv3+)
+//
+// Phase 0 modernization notes:
+// - AGP 8.13.0 with Gradle 8.14.9, JDK 17 required.
+// - namespace stays 'net.sourceforge.opencamera' so the legacy Java source
+//   package does not need to move; applicationId is the new fork identity.
+// - RenderScript (src/main/rs) is deprecated but still supported by AGP 8.x;
+//   migration of the HDR/NR pipeline is planned in a later phase.
+
 android {
-    compileSdkVersion 29
-    compileOptions.encoding = 'UTF-8'
+    namespace 'net.sourceforge.opencamera'
+    compileSdk 36
 
     defaultConfig {
-        applicationId "net.sourceforge.opencamera"
-        minSdkVersion 15
-        targetSdkVersion 29
+        applicationId 'com.hanzet22.projectcamera'
+        minSdk 29
+        targetSdk 36
+        versionCode 81
+        versionName '1.48.3-dev1'
 
         renderscriptTargetApi 21
-        //renderscriptSupportModeEnabled true // don't use support library as it bloats the APK, and we don't need pre-4.4 support
-        // need build tools at least 20 at least to support ScriptIntrinsicHistogram
-        // also need build tools at least 21 to avoid Google Play 64-bit warning (required from 1 August 2019)
 
-        testApplicationId "net.sourceforge.opencamera.test"
-        testInstrumentationRunner "android.test.InstrumentationTestRunner"
+        testApplicationId 'com.hanzet22.projectcamera.test'
+        testInstrumentationRunner 'android.test.InstrumentationTestRunner'
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.txt'
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
 
-    lintOptions {
+    lint {
         abortOnError false
         checkReleaseBuilds false
     }
 
-    // needed to use android.test package (ActivityInstrumentationTestCase2 etc) when targetting sdk 28 (Android 9) -
-    // see https://developer.android.com/training/testing/set-up-project
+    // needed to use the legacy android.test package (ActivityInstrumentationTestCase2 etc.)
     useLibrary 'android.test.runner'
     useLibrary 'android.test.base'
-    //useLibrary 'android.test.mock'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
 }
 
 dependencies {
