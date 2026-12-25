@@ -184,10 +184,13 @@ class SensorInspectorActivity : AppCompatActivity() {
             )
         }
 
-        val physicalIds: Set<String>? =
-            characteristics.get(CameraCharacteristics.LOGICAL_MULTI_CAMERA_PHYSICAL_IDS)
-        if (physicalIds != null && physicalIds.isNotEmpty()) {
-            details.appendLine("Physical cameras: " + physicalIds.joinToString(", "))
+        // getPhysicalCameraIds() (API 29+) returns the physical sub-cameras of a
+        // logical multi-camera. The LOGICAL_MULTI_CAMERA_PHYSICAL_IDS metadata key
+        // is byte[]-typed and would crash with a ClassCastException if read as a
+        // Set<String>, so the typed getter is used instead.
+        val physicalIds = characteristics.physicalCameraIds
+        if (physicalIds.isNotEmpty()) {
+            details.appendLine("Physical cameras: " + physicalIds.sorted().joinToString(", "))
         }
 
         val detailsText = details.toString().trimEnd()
@@ -269,7 +272,9 @@ class SensorInspectorActivity : AppCompatActivity() {
 
     private fun latencyLabel(latency: Int?): String = when (latency) {
         CameraMetadata.SYNC_MAX_LATENCY_PER_FRAME_CONTROL -> "PER_FRAME_CONTROL"
-        CameraMetadata.SYNC_MAX_LATENCY_PER_3_FRAMES -> "PER_3_FRAMES"
+        // Value 3: 3-frame batching, the default for LIMITED devices. Referenced
+        // numerically because the SDK constant name varies across API levels.
+        3 -> "PER_3_FRAMES"
         CameraMetadata.SYNC_MAX_LATENCY_UNKNOWN -> "UNKNOWN"
         null -> "UNKNOWN"
         else -> latency.toString()

@@ -220,7 +220,10 @@ class ScannerActivity : AppCompatActivity() {
         for ((bytes, w, h) in attempts) {
             val source = PlanarYUVLuminanceSource(bytes, w, h, 0, 0, w, h, false)
             try {
-                return reader.decode(BinaryBitmap(HybridBinarizer(source))).text
+                // decodeWithState keeps the hints set in onCreate; decode()
+                // would call setHints(null) and silently drop TRY_HARDER and
+                // POSSIBLE_FORMATS after the first frame.
+                return reader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text
             } catch (e: NotFoundException) {
                 // not found in this orientation, try the next one
             } catch (e: Exception) {
