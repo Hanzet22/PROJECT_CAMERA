@@ -19,6 +19,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import net.sourceforge.opencamera.R
 
 /**
  * PROJECT_CAMERA Phase 3c: reconstruction studio screen.
