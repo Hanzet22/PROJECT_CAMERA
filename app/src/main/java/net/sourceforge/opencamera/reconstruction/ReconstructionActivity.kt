@@ -32,7 +32,7 @@ import net.sourceforge.opencamera.R
  *
  * Entry points: launcher shortcut, the
  * com.hanzet22.projectcamera.action.RECONSTRUCT intent action, or sharing
- * an image into the app (ACTION_SEND image/*).
+ * an image into the app through ACTION_SEND with an image attached.
  */
 class ReconstructionActivity : AppCompatActivity() {
 
