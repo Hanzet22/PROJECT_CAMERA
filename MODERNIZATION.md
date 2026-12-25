@@ -139,6 +139,40 @@ exifinterface 1.4.2 and ONNX Runtime 1.32.0 are the newest stable lines
 (latest stable, Dec 2026; the `MultiFormatReader` API used by the
 scanner is unchanged).
 
+### CI repair: RenderScript toolchain + real compile errors (2026-12-26)
+
+CI stayed red after the wiring fix, and reproducing the build locally
+(full JDK 17 + SDK 36) exposed the complete failure chain — every run
+died in ~50 s at `:app:compileDebugRenderscript`, which masked all of
+the following:
+
+1. **ubuntu-latest no longer ships libncurses5** — the RenderScript
+   compiler (`llvm-rs-cc`, build-tools 35) links `libncurses.so.5` +
+   `libtinfo.so.5` **transitively** (through `libLLVM_android.so` /
+   `libclang_android.so`), and AGP does not propagate `LD_LIBRARY_PATH`,
+   so the libraries must be installed system-wide. The CI workflow gets
+   an install step (apt when available, otherwise the jammy .debs
+   extracted into `/usr/lib` + ldconfig). NOTE: pushing that workflow
+   edit is blocked for the GitHub App (no `workflows` permission) — the
+   exact YAML is posted in PR #1; apply it manually or re-scope the App.
+2. **`ReconstructionActivity.kt`**: the class KDoc contained the literal
+   `image/*` — Kotlin block comments **nest** (unlike Java), so it
+   opened a second comment level and the entire file became one
+   unclosed comment ("Syntax error: Unclosed comment" at EOF).
+3. **`HgesrOnnxEngine.kt`**: ONNX Runtime Android exposes custom model
+   metadata via `OnnxModelMetadata.getCustomMetadata()` (verified
+   against the 1.32.0 AAR with javap) — the non-existent
+   `customMetadataMap` broke the scale/arch/source metadata lookups.
+4. **`BitmapResampler.kt`**: `filterScale` was `Double` (1.0/scale) and
+   fed a Double division into `kernel.weight(Float)`.
+5. **`MyApplicationInterface.java`**: `MediaMetadataRetriever.release()`
+   declares `IOException` at compileSdk 36; the thumbnail finally block
+   now catches it.
+
+With the ncurses shim applied locally, `./gradlew assembleDebug` is
+GREEN (debug APK produced). Once the workflow step lands, CI goes green
+with it.
+
 ## GCam reference systems (Phase 4) — AGC + LMC-style configs
 
 New package `net.sourceforge.opencamera.gcam` + **GCam studio** screen,
@@ -206,7 +240,9 @@ LMC 8.4 (Hasli) and AGC 8.4 — without embedding any of their code:
 ```
 
 JDK 17 required. RenderScript sources (`app/src/main/rs`) compile under
-AGP 8.x thanks to `buildFeatures.renderScript true`.
+AGP 8.x thanks to `buildFeatures.renderScript true`; on modern runner
+images the ncurses 5 libraries must be present for `llvm-rs-cc` (see
+the CI workflow install step / PR #1).
 
 ## CI
 
@@ -220,12 +256,16 @@ build artifact. The CI runs exposed (and this repo now fixes):
 - `MediaMetadataRetriever.release()` now declares `IOException` at
   compileSdk 36 (caught in `MyApplicationInterface`);
 - the Phase 3 wiring gap described above (missing ONNX dependency +
-  missing `pc_recon_*` resources).
+  missing `pc_recon_*` resources);
+- missing `libncurses5`/`libtinfo5` on ubuntu-latest for `llvm-rs-cc`
+  (workflow install step pending App `workflows` permission — see
+  PR #1 for the exact YAML).
 
 ## Roadmap (Phase 4+)
 
 - [ ] Migrate the RenderScript HDR / noise-reduction / panorama pipeline
-      (deprecated since API 31) to `RenderEffect` / custom GPU shaders.
+      (deprecated since API 31) to `RenderEffect` / custom GPU shaders —
+      this also removes the `llvm-rs-cc`/libncurses5 CI dependency.
 - [x] Phase 4: GCam reference systems — LMC 8.4 / AGC 8.4 style config
       system + Automatic Gain Control engine + GCam studio screen.
 - [ ] Modern media storage: `READ_MEDIA_IMAGES` handling + Android photo
