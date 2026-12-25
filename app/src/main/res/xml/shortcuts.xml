@@ -43,4 +43,14 @@
             android:targetPackage="com.hanzet22.projectcamera"
             android:targetClass="net.sourceforge.opencamera.reconstruction.ReconstructionActivity" />
     </shortcut>
+    <shortcut
+        android:shortcutId="pc_shortcut_gcam"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/pc_shortcut_gcam">
+        <intent
+            android:action="com.hanzet22.projectcamera.action.GCAM_STUDIO"
+            android:targetPackage="com.hanzet22.projectcamera"
+            android:targetClass="net.sourceforge.opencamera.gcam.GcamStudioActivity" />
+    </shortcut>
 </shortcuts>

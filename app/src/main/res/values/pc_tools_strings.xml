@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PROJECT_CAMERA Phase 1/2/3: strings for the new tools (QR scanner,
-     sensor inspector, reconstruction studio) and their entry points. All
-     names are prefixed with pc_ to avoid clashing with the upstream Open
-     Camera strings.xml. -->
+<!-- PROJECT_CAMERA Phase 1/2/3/4: strings for the new tools (QR scanner,
+     sensor inspector, reconstruction studio, GCam studio) and their entry
+     points. All names are prefixed with pc_ to avoid clashing with the
+     upstream Open Camera strings.xml. -->
 <resources>
     <!-- Entry points -->
     <string name="pc_shortcut_scan_code">Scan QR / barcode</string>
     <string name="pc_shortcut_sensor_inspector">Sensor inspector</string>
     <string name="pc_shortcut_reconstruction">Reconstruction studio</string>
+    <string name="pc_shortcut_gcam">GCam studio</string>
     <string name="pc_tile_scan_code">Scan code</string>
 
     <!-- QR / barcode scanner -->
@@ -66,4 +67,39 @@
     <string name="pc_recon_engine_ready">HG-ESR-NET model ready: %1$s  %2$s</string>
     <string name="pc_recon_engine_missing">No HG-ESR-NET model installed: %1$s</string>
     <string name="pc_recon_engine_missing_generic">install an exported ONNX file under app/src/main/assets/models/ (see _docs/HG-ESR-NET-EXPORT.md)</string>
+
+    <!-- GCam studio (Phase 4b): AGC + LMC reference systems -->
+    <string name="pc_gcam_title">GCam studio (AGC · LMC reference)</string>
+    <string name="pc_gcam_status_model">HG-ESR-NET engine: %1$s</string>
+    <string name="pc_gcam_status_model_missing">no model installed (AGC + color only)</string>
+    <string name="pc_gcam_import">Import config (.xml)</string>
+    <string name="pc_gcam_config_label">Config library (LMC 8.4 / AGC 8.4 style — tap to load)</string>
+    <string name="pc_gcam_no_configs">No configs imported yet</string>
+    <string name="pc_gcam_profile_active">Active: %1$s (%2$s)</string>
+    <string name="pc_gcam_features">Systems: %1$s</string>
+    <string name="pc_gcam_features_none">none detected in config</string>
+    <string name="pc_gcam_unmapped">%1$d of %2$d config keys unmapped (ignored)</string>
+    <string name="pc_gcam_imported">Imported %1$s (%2$d settings)</string>
+    <string name="pc_gcam_activated">Loaded config: %1$s</string>
+    <string name="pc_gcam_pick">Pick image</string>
+    <string name="pc_gcam_analyze">AGC analyze (Automatic Gain Control)</string>
+    <string name="pc_gcam_agc_scene">Scene: %1$s — mean luma %2$s · P95 %3$s · rel. noise %4$s</string>
+    <string name="pc_gcam_agc_report">AGC → ISO %1$d · EV %2$s · night mode: %3$s · anti-flicker: %4$s</string>
+    <string name="pc_gcam_run">Process with GCam profile</string>
+    <string name="pc_gcam_no_image">Pick an image first</string>
+    <string name="pc_gcam_running">Processing… %1$s</string>
+    <string name="pc_gcam_done">%1$s · %2$s · %3$d ms</string>
+    <string name="pc_gcam_saved">Saved to Pictures/ProjectCamera</string>
+    <string name="pc_gcam_error">GCam pipeline failed: %1$s</string>
+    <string name="pc_gcam_model_missing">No HG-ESR-NET model installed — applied AGC + color only</string>
+    <string name="pc_gcam_share">Share result</string>
+    <string name="pc_gcam_on">on</string>
+    <string name="pc_gcam_off">off</string>
+    <string name="pc_gcam_flicker_hz">%1$d Hz</string>
+    <string name="pc_gcam_flicker_off">off</string>
+    <string name="pc_gcam_stage_agc">AGC</string>
+    <string name="pc_gcam_stage_look">GCam look</string>
+    <string name="pc_gcam_stage_model">HG-ESR-NET</string>
+    <string name="pc_gcam_before_caption">Original capture</string>
+    <string name="pc_gcam_after_caption">GCam-processed result</string>
 </resources>

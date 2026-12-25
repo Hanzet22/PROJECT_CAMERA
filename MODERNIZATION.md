@@ -126,7 +126,9 @@ missing ONNX Runtime import and the undefined `pc_recon_*` string
 resources. Fixed by actually adding: the
 `onnxruntime-android 1.32.0` dependency, the `pc_recon_*` strings, the
 manifest registration (RECONSTRUCT + share-in) and the launcher
-shortcut.
+shortcut. Also fixed a latent compile error: `ReconstructionActivity.kt`
+referenced `R` without the required `net.sourceforge.opencamera.R`
+import.
 
 ### Dependency verification pass (2026-12-26)
 
@@ -136,6 +138,66 @@ exifinterface 1.4.2 and ONNX Runtime 1.32.0 are the newest stable lines
 (alpha/RC lines deliberately excluded); ZXing core bumped 3.5.4 → 3.6.0
 (latest stable, Dec 2026; the `MultiFormatReader` API used by the
 scanner is unchanged).
+
+## GCam reference systems (Phase 4) — AGC + LMC-style configs
+
+New package `net.sourceforge.opencamera.gcam` + **GCam studio** screen,
+referencing the systems popularized by the GCam modding community —
+LMC 8.4 (Hasli) and AGC 8.4 — without embedding any of their code:
+
+### Config system (Phase 4a)
+
+- `GcamConfigParser` imports the community XML config format
+  (`<storage><setting key value/></storage>` variants) tolerantly: any
+  tag carrying key/value attributes counts, `string/bool/int/float`
+  value tags are supported, malformed files produce warnings instead of
+  crashes. Family detection (LMC 8.4 / AGC 8.4 / generic) from the file
+  name + settings keys.
+- `GcamProfile` fuzzy-maps config keys onto a processing profile:
+  HDR+ net / HDR+ enhanced levels, JAWB / Auto-CT AWB bias, Leica / Pro
+  / LDR / golden-tint looks, RES, noise reduction, plus AGC parameters
+  (ISO range, target brightness, EV bias, night mode, anti-flicker).
+  Unmapped keys are counted and reported instead of silently dropped.
+  The LMC RES toggle is deliberately mapped to HG-ESR-NET
+  **reconstruction at native resolution** — never an upscale pipeline.
+- `GcamConfigStore` keeps the imported library under
+  `filesDir/gcam/configs` and persists the active config
+  (LMC-style "load config" without device-root folder requirements).
+
+### AGC — Automatic Gain Control (Phase 4a)
+
+- `GcamAgc` implements a GCam-style auto gain controller: center-weighted
+  luminance metering, weighted percentiles, highlight-clip ratio,
+  relative noise estimate, scene classification (night / low light /
+  backlit / indoor / outdoor).
+- The recommendation model follows HDR+ principles: gain to hit the
+  target luma, EV pulled down when highlights approach clipping (protect
+  highlights, lift shadows instead), night-mode gain cap raise,
+  anti-flicker exposure multiples (50/60 Hz).
+- `GcamAgc.apply` renders the recommendation onto a bitmap (per-channel
+  gain in approximate linear light + shadow lift + highlight shoulder).
+
+### Color pipeline (Phase 4a)
+
+- `GcamColorPipeline` applies the profile looks: JAWB white-balance
+  bias, vibrance, smoothstep contrast, Leica desaturation + vignette,
+  LDR highlight compression, golden tint, and a light unsharp pass.
+
+### GCam studio (Phase 4b) — `GcamStudioActivity`
+
+- Import / load community configs through the SAF file picker, active
+  profile card (family, detected systems, unmapped-key count), AGC
+  analyze readout (scene, metering percentiles, target ISO, EV bias,
+  night mode, anti-flicker).
+- One-tap processing chain: **AGC correction → GCam color look →
+  optional HG-ESR-NET reconstruction pass** (only when the loaded
+  profile enables RES or HDR+, and always in `MODEL_RECONSTRUCT` mode
+  at native resolution). Without an installed model the chain degrades
+  to AGC + color with a notice.
+- Save/share via MediaStore (Pictures/ProjectCamera), same flow as the
+  reconstruction studio.
+- Entry points: launcher shortcut **GCam studio**, or the intent action
+  `com.hanzet22.projectcamera.action.GCAM_STUDIO`.
 
 ## Building
 

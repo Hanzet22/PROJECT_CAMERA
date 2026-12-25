@@ -146,6 +146,22 @@
             </intent-filter>
         </activity>
 
+        <!-- PROJECT_CAMERA Phase 4b: GCam studio (AGC + LMC reference
+             systems). Reached via launcher shortcut or the GCAM_STUDIO
+             intent action. -->
+        <activity
+            android:name="net.sourceforge.opencamera.gcam.GcamStudioActivity"
+            android:label="@string/pc_gcam_title"
+            android:theme="@style/Theme.ProjectCamera.Tools"
+            android:screenOrientation="portrait"
+            android:exported="true"
+            >
+            <intent-filter>
+                <action android:name="com.hanzet22.projectcamera.action.GCAM_STUDIO" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <!-- should not change the android:name, including moving to a subpackage - see http://android-developers.blogspot.co.uk/2011/06/things-that-cannot-change.html -->
         <receiver
             android:icon="@mipmap/ic_launcher"

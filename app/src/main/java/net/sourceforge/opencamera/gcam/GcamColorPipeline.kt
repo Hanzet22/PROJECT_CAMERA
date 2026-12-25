@@ -27,15 +27,19 @@ object GcamColorPipeline {
         val w = out.width
         val h = out.height
 
-        val vib = (profile.vibrance * s).coerceIn(-1f, 1f)
-        val con = (profile.contrast * s).coerceIn(-1f, 1f)
+        // Effective parameters: the configured values plus the look preset
+        // on top (Phase 4a fix: the preset boosts are explicit assignments
+        // now - the PRO boost used to be a discarded expression).
+        var vib = (profile.vibrance * s).coerceIn(-1f, 1f)
+        var con = (profile.contrast * s).coerceIn(-1f, 1f)
         var vig = (profile.vignette * s).coerceIn(0f, 1f)
         var gold = (profile.goldenTint * s).coerceIn(0f, 1f)
         var desat = 0f
         var hlCompress = 0f
         when (profile.colorLook) {
-            ColorLook.PRO -> vib + 0.45f * s
+            ColorLook.PRO -> vib = (vib + 0.45f * s).coerceAtMost(1f)
             ColorLook.LEICA -> {
+                con = (con + 0.18f * s).coerceAtMost(1f)
                 desat = 0.12f * s
                 if (vig <= 0f) vig = 0.38f * s
             }
