@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher shortcuts. Restored in Phase 1: this file was referenced by the
+     manifest (@xml/shortcuts) but missing from the repository, which broke
+     the Phase 0 build (AAPT2 unresolved resource). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="pc_shortcut_camera"
+        android:enabled="true"
+        android:icon="@drawable/ic_photo_camera_white_48dp"
+        android:label="@string/camera">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetPackage="com.hanzet22.projectcamera"
+            android:targetClass="net.sourceforge.opencamera.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="pc_shortcut_scan_code"
+        android:enabled="true"
+        android:icon="@drawable/ic_photo_camera_white_48dp"
+        android:label="@string/pc_shortcut_scan_code">
+        <intent
+            android:action="com.hanzet22.projectcamera.action.SCAN_CODE"
+            android:targetPackage="com.hanzet22.projectcamera"
+            android:targetClass="net.sourceforge.opencamera.tools.ScannerActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="pc_shortcut_sensor_inspector"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/pc_shortcut_sensor_inspector">
+        <intent
+            android:action="com.hanzet22.projectcamera.action.SENSOR_INSPECTOR"
+            android:targetPackage="com.hanzet22.projectcamera"
+            android:targetClass="net.sourceforge.opencamera.tools.SensorInspectorActivity" />
+    </shortcut>
+</shortcuts>
