@@ -19,6 +19,13 @@ apply plugin: 'org.jetbrains.kotlin.android'
 //   (preview + frame analysis), ZXing 3.5.4 (decoding, Apache-2.0),
 //   Material 3 components, and core-ktx / lifecycle-ktx / coroutines as
 //   the foundation for upcoming phases.
+//
+// CI notes (first Actions run findings):
+// - core-ktx pinned to 1.18.0: 1.19+ ships AAR metadata that requires
+//   compileSdk 37 and AGP 9.1+, incompatible with this build.
+// - buildFeatures.renderScript re-enabled: AGP 8 disables RenderScript
+//   compilation by default, so the ScriptC_* classes for the HDR/NR/
+//   panorama pipeline (src/main/rs) are not generated without it.
 
 android {
     namespace 'net.sourceforge.opencamera'
@@ -44,6 +51,10 @@ android {
 
     buildFeatures {
         buildConfig true
+        // AGP 8.x disables RenderScript compilation by default; the legacy
+        // HDR/NR/panorama pipeline (src/main/rs) still needs it until the
+        // Phase 3 migration to RenderEffect/GPU shaders.
+        renderScript true
     }
 
     buildTypes {
@@ -78,8 +89,9 @@ dependencies {
     implementation 'androidx.legacy:legacy-support-v4:1.0.0'
     implementation 'androidx.exifinterface:exifinterface:1.4.2'
 
-    // Phase 1 modern stack
-    implementation 'androidx.core:core-ktx:1.20.0'
+    // Phase 1 modern stack (core-ktx 1.18.0 = newest release whose AAR
+    // metadata accepts compileSdk 36 + AGP 8.x; 1.19+ needs SDK 37/AGP 9.1)
+    implementation 'androidx.core:core-ktx:1.18.0'
     implementation 'androidx.appcompat:appcompat:1.8.0'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.11.1'
     implementation 'com.google.android.material:material:1.14.0'

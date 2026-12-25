@@ -26,14 +26,20 @@ self-contained tools are added in Kotlin under
   mandatory since targetSdk 31; without it the APK fails to install on
   Android 12+.
 - AGP 8 flips `buildConfig` off by default; re-enabled explicitly.
+- AGP 8 also disables **RenderScript compilation** by default; enabled
+  explicitly (`buildFeatures.renderScript true`) so the legacy HDR/NR/
+  panorama pipeline (`src/main/rs`) keeps compiling until its Phase 3
+  migration.
 - `res/xml/shortcuts.xml` restored (it was referenced by the manifest but
   missing, which broke the AAPT2 link step).
 
 ## Modern AndroidX stack (Phase 1)
 
 - Kotlin **2.5.0** (K2 compiler); Java and Kotlin JVM targets aligned to 17.
-- core-ktx **1.20.0**, appcompat **1.8.0**, lifecycle-runtime-ktx **2.11.1**,
-  Material **1.14.0**, kotlinx-coroutines-android **1.11.0**.
+- core-ktx **1.18.0** — the newest release whose AAR metadata accepts
+  compileSdk 36 + AGP 8.x (1.19+ requires compileSdk 37 and AGP 9.1+),
+  appcompat **1.8.0**, lifecycle-runtime-ktx **2.11.1**, Material **1.14.0**,
+  kotlinx-coroutines-android **1.11.0**.
 - exifinterface **1.4.2**, ZXing core **3.5.4** (Apache-2.0), CameraX
   **1.7.0** (core / camera2 / lifecycle / view).
 - New tool screens use a dedicated dark Material 3 theme
@@ -71,14 +77,20 @@ self-contained tools are added in Kotlin under
 ./gradlew assembleDebug
 ```
 
-JDK 17 required. RenderScript sources (`app/src/main/rs`) still compile
-under AGP 8.x.
+JDK 17 required. RenderScript sources (`app/src/main/rs`) compile under
+AGP 8.x thanks to `buildFeatures.renderScript true`.
 
 ## CI
 
 `.github/workflows/android-build.yml` builds the debug APK on every push /
 pull request (ubuntu-latest, JDK 17, Gradle caching) and uploads it as a
-build artifact.
+build artifact. The first CI runs exposed (and this repo now fixes):
+- AAR metadata incompatibility of `core-ktx 1.20.0` with compileSdk 36 /
+  AGP 8.13 (pinned to 1.18.0);
+- the missing `buildFeatures.renderScript true` (ScriptC_* classes were
+  not generated, 132 javac errors);
+- `MediaMetadataRetriever.release()` now declares `IOException` at
+  compileSdk 36 (caught in `MyApplicationInterface`).
 
 ## Roadmap (Phase 3+)
 
