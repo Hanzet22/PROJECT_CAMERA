@@ -14,6 +14,9 @@
     <!-- WRITE_EXTERNAL_STORAGE removed: minSdk 29 apps use scoped storage / MediaStore.
          Modern media permissions (READ_MEDIA_IMAGES etc.) are added in Phase 1. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- VIBRATE is a normal permission; the Phase 2 scanner uses it for
+         haptic feedback when a code is detected. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 

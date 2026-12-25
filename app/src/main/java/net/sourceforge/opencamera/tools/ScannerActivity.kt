@@ -12,11 +12,11 @@ import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.util.Log
 import android.view.View
-import android.widget.Button
+import android.view.WindowManager
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -25,7 +25,6 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
@@ -33,7 +32,6 @@ import com.google.zxing.DecodeHintType
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
-import com.google.zxing.Result
 import com.google.zxing.common.HybridBinarizer
 import net.sourceforge.opencamera.R
 import org.json.JSONArray
@@ -41,17 +39,17 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * PROJECT_CAMERA Phase 2a: standalone QR / barcode scanner tool.
+ * PROJECT_CAMERA Phase 2a: standalone QR / barcode scanner screen.
  *
- * Built on the modern stack added in Phase 1: CameraX 1.7 for the preview
- * + frame analysis pipeline and ZXing core 3.5 for on-device decoding.
- * This activity is intentionally self-contained so the legacy camera code
- * path (Preview/CameraController2) stays untouched.
+ * CameraX Preview + ImageAnalysis feed a ZXing MultiFormatReader running on
+ * a dedicated single-thread executor. Frames are tried in both the upright
+ * (rotated) orientation and the native sensor orientation, so portrait and
+ * landscape codes are both detected without depending on the preview buffer
+ * transform.
  *
- * Entry points:
- * - launcher shortcut (res/xml/shortcuts.xml)
- * - quick settings tile (ScanCodeTileService)
- * - explicit intent with action com.hanzet22.projectcamera.action.SCAN_CODE
+ * Entry points: launcher shortcut, quick settings tile
+ * (tools.ScanCodeTileService), or the intent action
+ * com.hanzet22.projectcamera.action.SCAN_CODE.
  */
 class ScannerActivity : AppCompatActivity() {
 
@@ -59,289 +57,252 @@ class ScannerActivity : AppCompatActivity() {
     private lateinit var hintText: TextView
     private lateinit var resultText: TextView
     private lateinit var historyText: TextView
-    private lateinit var openButton: Button
-    private lateinit var torchButton: Button
+    private var torchButton: View? = null
+    private var copyButton: View? = null
+    private var openButton: View? = null
+    private var shareButton: View? = null
+    private var rescanButton: View? = null
 
-    private var camera: Camera? = null
     private var cameraProvider: ProcessCameraProvider? = null
-    private var analysisExecutor: ExecutorService? = null
+    private var camera: Camera? = null
     private var torchOn = false
-    @Volatile
-    private var currentResult: String? = null
-    private var lastDecodeTime = 0L
-    private val recentScans = mutableListOf<String>()
-    private val reader = MultiFormatReader()
-    private val preferences by lazy {
-        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    }
+    private var scanning = false
+    private var lastResult: String? = null
 
-    private val analyzer = ImageAnalysis.Analyzer { image ->
-        val text = tryDecode(image)
-        image.close()
-        if (text != null && text != currentResult) {
-            onBarcodeDetected(text)
+    private val reader = MultiFormatReader()
+    private lateinit var analyzerExecutor: ExecutorService
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            startCamera()
+        } else {
+            hintText.text = getString(R.string.pc_scanner_permission_denied)
+            torchButton?.isEnabled = false
+            rescanButton?.isEnabled = false
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_scanner)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        title = getString(R.string.pc_scanner_title)
 
         previewView = findViewById(R.id.preview_view)
         hintText = findViewById(R.id.scan_hint_text)
         resultText = findViewById(R.id.scan_result_text)
         historyText = findViewById(R.id.scan_history_text)
-        openButton = findViewById(R.id.btn_open_url)
         torchButton = findViewById(R.id.btn_torch)
+        copyButton = findViewById(R.id.btn_copy_result)
+        openButton = findViewById(R.id.btn_open_url)
+        shareButton = findViewById(R.id.btn_share_result)
+        rescanButton = findViewById(R.id.btn_rescan)
 
-        reader.setHints(
-            mapOf(
-                DecodeHintType.POSSIBLE_FORMATS to listOf(
-                    BarcodeFormat.QR_CODE,
-                    BarcodeFormat.EAN_13,
-                    BarcodeFormat.EAN_8,
-                    BarcodeFormat.UPC_A,
-                    BarcodeFormat.UPC_E,
-                    BarcodeFormat.CODE_128,
-                    BarcodeFormat.CODE_39,
-                    BarcodeFormat.CODE_93,
-                    BarcodeFormat.ITF,
-                    BarcodeFormat.CODABAR,
-                    BarcodeFormat.DATA_MATRIX,
-                    BarcodeFormat.AZTEC,
-                    BarcodeFormat.PDF_417
-                ),
-                DecodeHintType.TRY_HARDER to true
-            )
-        )
+        analyzerExecutor = Executors.newSingleThreadExecutor()
+        reader.setHints(hints())
 
-        findViewById<Button>(R.id.btn_copy_result).setOnClickListener {
-            currentResult?.let { copyToClipboard(it) }
-        }
-        findViewById<Button>(R.id.btn_share_result).setOnClickListener {
-            currentResult?.let { shareResult(it) }
-        }
-        openButton.setOnClickListener {
-            currentResult?.let { openResult(it) }
-        }
-        torchButton.setOnClickListener { toggleTorch() }
-        findViewById<Button>(R.id.btn_rescan).setOnClickListener { resetResult() }
+        torchButton?.setOnClickListener { toggleTorch() }
+        copyButton?.setOnClickListener { copyResult() }
+        openButton?.setOnClickListener { openResult() }
+        shareButton?.setOnClickListener { shareResult() }
+        rescanButton?.setOnClickListener { startScanning() }
 
-        loadHistory()
+        showHistory()
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
             == PackageManager.PERMISSION_GRANTED
         ) {
             startCamera()
         } else {
-            ActivityCompat.requestPermissions(
-                this, arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA_PERMISSION
-            )
-        }
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_CAMERA_PERMISSION) {
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                startCamera()
-            } else {
-                hintText.text = getString(R.string.pc_scanner_permission_denied)
-            }
+            permissionLauncher.launch(Manifest.permission.CAMERA)
         }
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        cameraProvider?.unbindAll()
-        analysisExecutor?.shutdown()
+        scanning = false
+        try {
+            cameraProvider?.unbindAll()
+        } catch (ignored: Exception) {
+        }
+        analyzerExecutor.shutdown()
     }
+
+    // ------------------------------------------------------------------
+    // CameraX plumbing
+    // ------------------------------------------------------------------
 
     private fun startCamera() {
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
             try {
-                val provider = future.get()
-                cameraProvider = provider
-                bindCamera(provider)
+                cameraProvider = future.get()
+                startScanning()
             } catch (e: Exception) {
-                Log.e(TAG, "CameraX provider unavailable", e)
                 hintText.text = getString(R.string.pc_scanner_no_camera)
             }
         }, ContextCompat.getMainExecutor(this))
     }
 
-    private fun bindCamera(provider: ProcessCameraProvider) {
-        val preview = Preview.Builder().build().also {
-            it.setSurfaceProvider(previewView.surfaceProvider)
+    private fun startScanning() {
+        val provider = cameraProvider ?: return
+        try {
+            provider.unbindAll()
+        } catch (ignored: Exception) {
         }
-        analysisExecutor?.shutdown()
-        val executor = Executors.newSingleThreadExecutor()
-        analysisExecutor = executor
+
+        scanning = true
+        lastResult = null
+        torchOn = false
+        hintText.text = getString(R.string.pc_scanner_hint)
+        hintText.visibility = View.VISIBLE
+        resultText.text = ""
+        copyButton?.visibility = View.INVISIBLE
+        openButton?.visibility = View.GONE
+        shareButton?.visibility = View.INVISIBLE
+        rescanButton?.visibility = View.INVISIBLE
+
+        val preview = Preview.Builder().build()
+        preview.setSurfaceProvider(previewView.surfaceProvider)
+
         val analysis = ImageAnalysis.Builder()
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .build()
-            .also { it.setAnalyzer(executor, analyzer) }
+        analysis.setAnalyzer(
+            analyzerExecutor,
+            ImageAnalysis.Analyzer { image -> processFrame(image) }
+        )
+
         try {
-            provider.unbindAll()
             camera = provider.bindToLifecycle(
-                this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis
+                this,
+                CameraSelector.DEFAULT_BACK_CAMERA,
+                preview,
+                analysis
             )
-            camera?.cameraControl?.enableTorch(torchOn)
+            torchButton?.isEnabled = camera?.cameraInfo?.hasFlashUnit() == true
+            updateTorchLabel()
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to bind camera use cases", e)
+            scanning = false
             hintText.text = getString(R.string.pc_scanner_no_camera)
         }
     }
 
-    private fun toggleTorch() {
-        torchOn = !torchOn
-        camera?.cameraControl?.enableTorch(torchOn)
-        torchButton.setText(
-            if (torchOn) R.string.pc_scanner_torch_off else R.string.pc_scanner_torch_on
-        )
-    }
-
-    private fun tryDecode(image: ImageProxy): String? {
-        val now = System.currentTimeMillis()
-        if (now - lastDecodeTime < DECODE_INTERVAL_MS) {
-            return null
+    private fun processFrame(image: ImageProxy) {
+        if (!scanning) {
+            image.close()
+            return
         }
-        lastDecodeTime = now
-        val data = yuv420ToLuminance(image) ?: return null
+        val rotationDegrees = image.imageInfo.rotationDegrees
+        val luma = extractLuminance(image)
         val width = image.width
         val height = image.height
-        val rotation = image.imageInfo.rotationDegrees
-        var result = decode(data, width, height)
-        if (result == null && (rotation == 90 || rotation == 270)) {
-            // CameraX delivers sensor-oriented frames; give 1D barcodes a
-            // second chance with the luminance plane rotated upright.
-            val rotated = rotate90(data, width, height, clockwise = rotation == 90)
-            result = decode(rotated.first, rotated.second, width)
-        }
-        return result?.text
-    }
+        image.close()
 
-    private fun decode(data: ByteArray, width: Int, height: Int): Result? {
-        return try {
-            val source = PlanarYUVLuminanceSource(
-                data, width, height, 0, 0, width, height, false
-            )
-            reader.decode(BinaryBitmap(HybridBinarizer(source)))
-        } catch (e: NotFoundException) {
-            null
-        } catch (e: Exception) {
-            null
+        val text = decode(luma, width, height, rotationDegrees)
+        if (text != null) {
+            scanning = false
+            runOnUiThread { showResult(text) }
         }
     }
 
-    /** Extracts the Y (luminance) plane of a YUV_420_888 frame. */
-    private fun yuv420ToLuminance(image: ImageProxy): ByteArray? {
-        return try {
-            val plane = image.planes[0]
-            val buffer = plane.buffer
-            val rowStride = plane.rowStride
-            val pixelStride = plane.pixelStride
-            val width = image.width
-            val height = image.height
-            val out = ByteArray(width * height)
-            if (pixelStride == 1 && rowStride == width) {
-                buffer.get(out)
-            } else if (pixelStride == 1) {
-                var outIndex = 0
-                for (row in 0 until height) {
-                    buffer.position(row * rowStride)
-                    buffer.get(out, outIndex, width)
-                    outIndex += width
-                }
-            } else {
-                var outIndex = 0
-                for (row in 0 until height) {
-                    for (col in 0 until width) {
-                        out[outIndex++] = buffer.get(row * rowStride + col * pixelStride)
-                    }
+    private fun decode(data: ByteArray, width: Int, height: Int, rotationDegrees: Int): String? {
+        // Try the upright orientation first for 90/270 degree sensor rotation
+        // (portrait scanning), then fall back to the raw sensor orientation.
+        val rotated = rotate90(data, width, height)
+        val attempts = if (rotationDegrees == 90 || rotationDegrees == 270) {
+            listOf(rotated, Triple(data, width, height))
+        } else {
+            listOf(Triple(data, width, height), rotated)
+        }
+        for ((bytes, w, h) in attempts) {
+            val source = PlanarYUVLuminanceSource(bytes, w, h, 0, 0, w, h, false)
+            try {
+                return reader.decode(BinaryBitmap(HybridBinarizer(source))).text
+            } catch (e: NotFoundException) {
+                // not found in this orientation, try the next one
+            } catch (e: Exception) {
+                // malformed frame, try the next orientation
+            }
+        }
+        return null
+    }
+
+    /** Extracts the packed Y (luminance) plane out of a YUV_420_888 frame. */
+    private fun extractLuminance(image: ImageProxy): ByteArray {
+        val plane = image.planes[0]
+        val buffer = plane.buffer
+        val width = image.width
+        val height = image.height
+        val rowStride = plane.rowStride
+        val pixelStride = plane.pixelStride
+        val result = ByteArray(width * height)
+        if (pixelStride == 1) {
+            var offset = 0
+            for (row in 0 until height) {
+                buffer.position(row * rowStride)
+                buffer.get(result, offset, width)
+                offset += width
+            }
+        } else {
+            var offset = 0
+            for (row in 0 until height) {
+                buffer.position(row * rowStride)
+                for (col in 0 until width) {
+                    result[offset++] = buffer.get()
+                    buffer.position(buffer.position() + pixelStride - 1)
                 }
             }
-            out
-        } catch (e: Exception) {
-            null
         }
+        return result
     }
 
-    /** Rotates the luminance plane 90 degrees; returns (data, new width). */
-    private fun rotate90(
-        data: ByteArray,
-        width: Int,
-        height: Int,
-        clockwise: Boolean
-    ): Pair<ByteArray, Int> {
-        val newWidth = height
+    /** Rotates a packed luminance buffer 90 degrees clockwise. */
+    private fun rotate90(data: ByteArray, width: Int, height: Int): Triple<ByteArray, Int, Int> {
         val out = ByteArray(data.size)
         for (y in 0 until height) {
+            val rowStart = y * width
             for (x in 0 until width) {
-                val value = data[y * width + x]
-                val nx: Int
-                val ny: Int
-                if (clockwise) {
-                    nx = height - 1 - y
-                    ny = x
-                } else {
-                    nx = y
-                    ny = width - 1 - x
-                }
-                out[ny * newWidth + nx] = value
+                out[x * height + (height - 1 - y)] = data[rowStart + x]
             }
         }
-        return out to newWidth
+        return Triple(out, height, width)
     }
 
-    private fun onBarcodeDetected(text: String) {
-        runOnUiThread {
-            if (text == currentResult) return@runOnUiThread
-            currentResult = text
-            resultText.text = text
-            hintText.visibility = View.GONE
-            openButton.visibility =
-                if (text.startsWith("http://") || text.startsWith("https://"))
-                    View.VISIBLE
-                else
-                    View.GONE
-            addToHistory(text)
-            vibrate()
-        }
+    private fun hints(): Map<DecodeHintType, Any> = mapOf(
+        DecodeHintType.TRY_HARDER to true,
+        DecodeHintType.POSSIBLE_FORMATS to SUPPORTED_FORMATS
+    )
+
+    // ------------------------------------------------------------------
+    // Result UI
+    // ------------------------------------------------------------------
+
+    private fun showResult(text: String) {
+        lastResult = text
+        buzz()
+        hintText.visibility = View.GONE
+        resultText.text = text
+        copyButton?.visibility = View.VISIBLE
+        shareButton?.visibility = View.VISIBLE
+        rescanButton?.visibility = View.VISIBLE
+        val isUrl = text.startsWith("http://") || text.startsWith("https://")
+        openButton?.visibility = if (isUrl) View.VISIBLE else View.GONE
+        saveHistory(text)
+        showHistory()
     }
 
-    private fun resetResult() {
-        currentResult = null
-        resultText.text = ""
-        hintText.visibility = View.VISIBLE
-        openButton.visibility = View.GONE
-    }
-
-    private fun copyToClipboard(text: String) {
+    private fun copyResult() {
+        val text = lastResult ?: return
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(
-            ClipData.newPlainText(getString(R.string.pc_scanner_title), text)
-        )
+        clipboard.setPrimaryClip(ClipData.newPlainText("Project Camera", text))
         Toast.makeText(this, R.string.pc_scanner_copied, Toast.LENGTH_SHORT).show()
     }
 
-    private fun shareResult(text: String) {
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, text)
-        }
-        startActivity(Intent.createChooser(send, getString(R.string.pc_scanner_share)))
-    }
-
-    private fun openResult(text: String) {
-        if (!text.startsWith("http://") && !text.startsWith("https://")) {
-            return
-        }
+    private fun openResult() {
+        val text = lastResult ?: return
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(text)))
         } catch (e: Exception) {
@@ -349,66 +310,126 @@ class ScannerActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadHistory() {
-        recentScans.clear()
-        try {
-            val json = preferences.getString(KEY_HISTORY, null)
-            if (json != null) {
-                val array = JSONArray(json)
-                for (i in 0 until array.length()) {
-                    recentScans.add(array.getString(i))
-                }
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Corrupt scan history ignored", e)
-        }
-        renderHistory()
-    }
-
-    private fun addToHistory(text: String) {
-        recentScans.removeAll { it == text }
-        recentScans.add(0, text)
-        while (recentScans.size > HISTORY_LIMIT) {
-            recentScans.removeAt(recentScans.size - 1)
+    private fun shareResult() {
+        val text = lastResult ?: return
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
         }
         try {
-            val array = JSONArray()
-            recentScans.forEach { array.put(it) }
-            preferences.edit().putString(KEY_HISTORY, array.toString()).apply()
+            startActivity(Intent.createChooser(send, getString(R.string.pc_scanner_share)))
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to persist scan history", e)
+            Toast.makeText(this, R.string.pc_scanner_no_app, Toast.LENGTH_SHORT).show()
         }
-        renderHistory()
     }
 
-    private fun renderHistory() {
-        if (recentScans.isEmpty()) {
-            historyText.visibility = View.GONE
-            historyText.text = ""
+    // ------------------------------------------------------------------
+    // Torch
+    // ------------------------------------------------------------------
+
+    private fun toggleTorch() {
+        val cam = camera ?: return
+        if (!cam.cameraInfo.hasFlashUnit()) return
+        torchOn = !torchOn
+        cam.cameraControl.enableTorch(torchOn)
+        updateTorchLabel()
+    }
+
+    private fun updateTorchLabel() {
+        val button = torchButton ?: return
+        val res = if (torchOn) R.string.pc_scanner_torch_off else R.string.pc_scanner_torch_on
+        if (button is TextView) {
+            button.setText(res)
         } else {
-            historyText.visibility = View.VISIBLE
-            historyText.text = getString(R.string.pc_scanner_history_caption) + "\n" +
-                recentScans.map { "\u2022 $it" }.joinToString("\n")
+            button.contentDescription = getString(res)
         }
     }
 
-    @Suppress("DEPRECATION")
-    private fun vibrate() {
+    // ------------------------------------------------------------------
+    // Haptics (android.permission.VIBRATE is declared in the manifest)
+    // ------------------------------------------------------------------
+
+    private fun buzz() {
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val manager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
             manager.defaultVibrator
         } else {
+            @Suppress("DEPRECATION")
             getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
         }
-        vibrator.vibrate(VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE))
+        vibrator.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE))
+    }
+
+    // ------------------------------------------------------------------
+    // Scan history (most recent first, persisted in SharedPreferences)
+    // ------------------------------------------------------------------
+
+    private fun loadHistory(): MutableList<String> {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_HISTORY, null) ?: return mutableListOf()
+        return try {
+            val array = JSONArray(raw)
+            val list = mutableListOf<String>()
+            for (i in 0 until array.length()) {
+                val value = array.optString(i)
+                if (value.isNotEmpty()) {
+                    list.add(value)
+                }
+            }
+            list
+        } catch (e: Exception) {
+            mutableListOf()
+        }
+    }
+
+    private fun saveHistory(entry: String) {
+        val history = loadHistory()
+        history.remove(entry)
+        history.add(0, entry)
+        val trimmed = history.take(HISTORY_LIMIT)
+        val array = JSONArray()
+        trimmed.forEach { array.put(it) }
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_HISTORY, array.toString())
+            .apply()
+    }
+
+    private fun showHistory() {
+        val history = loadHistory()
+        if (history.isEmpty()) {
+            historyText.text = ""
+            historyText.visibility = View.GONE
+            return
+        }
+        val builder = StringBuilder(getString(R.string.pc_scanner_history_caption))
+        builder.append('\n')
+        history.forEachIndexed { _, entry ->
+            builder.append("- ").append(entry).append('\n')
+        }
+        historyText.text = builder.toString().trimEnd()
+        historyText.visibility = View.VISIBLE
     }
 
     companion object {
-        private const val TAG = "ScannerActivity"
-        private const val REQUEST_CAMERA_PERMISSION = 4001
-        private const val DECODE_INTERVAL_MS = 200L
         private const val PREFS_NAME = "pc_tools_prefs"
-        private const val KEY_HISTORY = "pc_scanner_history"
+        private const val KEY_HISTORY = "pc_scan_history"
         private const val HISTORY_LIMIT = 5
+
+        private val SUPPORTED_FORMATS = listOf(
+            BarcodeFormat.QR_CODE,
+            BarcodeFormat.DATA_MATRIX,
+            BarcodeFormat.AZTEC,
+            BarcodeFormat.PDF_417,
+            BarcodeFormat.EAN_13,
+            BarcodeFormat.EAN_8,
+            BarcodeFormat.UPC_A,
+            BarcodeFormat.UPC_E,
+            BarcodeFormat.CODE_128,
+            BarcodeFormat.CODE_39,
+            BarcodeFormat.CODE_93,
+            BarcodeFormat.CODABAR,
+            BarcodeFormat.ITF
+        )
     }
 }
