@@ -33,4 +33,14 @@
             android:targetPackage="com.hanzet22.projectcamera"
             android:targetClass="net.sourceforge.opencamera.tools.SensorInspectorActivity" />
     </shortcut>
+    <shortcut
+        android:shortcutId="pc_shortcut_reconstruction"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/pc_shortcut_reconstruction">
+        <intent
+            android:action="com.hanzet22.projectcamera.action.RECONSTRUCT"
+            android:targetPackage="com.hanzet22.projectcamera"
+            android:targetClass="net.sourceforge.opencamera.reconstruction.ReconstructionActivity" />
+    </shortcut>
 </shortcuts>

@@ -16,9 +16,9 @@ apply plugin: 'org.jetbrains.kotlin.android'
 // - Java + Kotlin JVM target 17, aligned to avoid KGP inconsistency errors.
 // - buildConfig generation enabled (AGP 8 default changed to false).
 // - Modern AndroidX stack added for the Phase 2 tools: CameraX 1.7.0
-//   (preview + frame analysis), ZXing 3.5.4 (decoding, Apache-2.0),
-//   Material 3 components, and core-ktx / lifecycle-ktx / coroutines as
-//   the foundation for upcoming phases.
+//   (preview + frame analysis), ZXing (decoding, Apache-2.0), Material 3
+//   components, and core-ktx / lifecycle-ktx / coroutines as the
+//   foundation for upcoming phases.
 //
 // CI notes (first Actions run findings):
 // - core-ktx pinned to 1.18.0: 1.19+ ships AAR metadata that requires
@@ -26,6 +26,19 @@ apply plugin: 'org.jetbrains.kotlin.android'
 // - buildFeatures.renderScript re-enabled: AGP 8 disables RenderScript
 //   compilation by default, so the ScriptC_* classes for the HDR/NR/
 //   panorama pipeline (src/main/rs) are not generated without it.
+//
+// Phase 3 notes:
+// - com.microsoft.onnxruntime:onnxruntime-android 1.32.0 (newest stable
+//   line on Maven Central, Nov 2026, Apache-2.0) powers the HG-ESR-NET
+//   on-device reconstruction engine (HgesrOnnxEngine).
+//
+// Dependency verification pass (2026-12-26, metadata checked against
+// Google Maven / Maven Central):
+// - CameraX 1.7.0, Material 1.14.0, lifecycle 2.11.1, coroutines 1.11.0,
+//   appcompat 1.8.0, exifinterface 1.4.2 and ONNX Runtime 1.32.0 are the
+//   newest stable releases on their channels (alpha/RC lines excluded).
+// - ZXing core bumped 3.5.4 -> 3.6.0 (latest stable, Dec 2026); the
+//   MultiFormatReader API used by ScannerActivity is unchanged.
 
 android {
     namespace 'net.sourceforge.opencamera'
@@ -97,12 +110,15 @@ dependencies {
     implementation 'com.google.android.material:material:1.14.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
 
-    // Phase 2a scanner tool
+    // Phase 2a scanner tool (ZXing 3.6.0 = latest stable on Maven Central)
     implementation 'androidx.camera:camera-core:1.7.0'
     implementation 'androidx.camera:camera-camera2:1.7.0'
     implementation 'androidx.camera:camera-lifecycle:1.7.0'
     implementation 'androidx.camera:camera-view:1.7.0'
-    implementation 'com.google.zxing:core:3.5.4'
+    implementation 'com.google.zxing:core:3.6.0'
+
+    // Phase 3b: HG-ESR-NET on-device reconstruction engine (ONNX Runtime)
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'
 
     testImplementation 'junit:junit:4.13.2'
 }

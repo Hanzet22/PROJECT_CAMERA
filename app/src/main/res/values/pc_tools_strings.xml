@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PROJECT_CAMERA Phase 1/2: strings for the new tools (QR scanner,
-     sensor inspector) and their entry points. All names are prefixed with
-     pc_ to avoid clashing with the upstream Open Camera strings.xml. -->
+<!-- PROJECT_CAMERA Phase 1/2/3: strings for the new tools (QR scanner,
+     sensor inspector, reconstruction studio) and their entry points. All
+     names are prefixed with pc_ to avoid clashing with the upstream Open
+     Camera strings.xml. -->
 <resources>
     <!-- Entry points -->
     <string name="pc_shortcut_scan_code">Scan QR / barcode</string>
     <string name="pc_shortcut_sensor_inspector">Sensor inspector</string>
+    <string name="pc_shortcut_reconstruction">Reconstruction studio</string>
     <string name="pc_tile_scan_code">Scan code</string>
 
     <!-- QR / barcode scanner -->
@@ -29,4 +31,39 @@
     <string name="pc_inspector_no_cameras">No cameras were reported by Camera2 on this device.</string>
     <string name="pc_inspector_copy_report">Copy full report</string>
     <string name="pc_inspector_copied">Sensor report copied to clipboard</string>
+
+    <!-- Reconstruction studio (Phase 3c) -->
+    <string name="pc_recon_title">Reconstruction studio</string>
+    <string name="pc_recon_pick">Pick image</string>
+    <string name="pc_recon_before_caption">Original capture</string>
+    <string name="pc_recon_after_caption">Reconstructed result</string>
+    <string name="pc_recon_mode_label">Mode</string>
+    <string name="pc_recon_mode_model">Reconstruct (HG-ESR-NET, native resolution)</string>
+    <string name="pc_recon_mode_upscale">Reconstruct + upscale (explicit opt-in)</string>
+    <string name="pc_recon_mode_classical">Resample only (Lanczos family)</string>
+    <string name="pc_recon_kernel_label">Resampling kernel</string>
+    <string name="pc_recon_tile_label">Model tile size</string>
+    <string name="pc_recon_tile_128">128 px</string>
+    <string name="pc_recon_tile_256">256 px</string>
+    <string name="pc_recon_tile_512">512 px</string>
+    <string name="pc_recon_tile_1024">1024 px</string>
+    <string name="pc_recon_tile_whole">Whole image</string>
+    <string name="pc_recon_cap_label">Max input size</string>
+    <string name="pc_recon_cap_512">512 px</string>
+    <string name="pc_recon_cap_768">768 px</string>
+    <string name="pc_recon_cap_1024">1024 px</string>
+    <string name="pc_recon_cap_1536">1536 px</string>
+    <string name="pc_recon_scale_label">Classical target scale</string>
+    <string name="pc_recon_fidelity_label">Reconstruction fidelity: %1$d%%</string>
+    <string name="pc_recon_run">Run reconstruction</string>
+    <string name="pc_recon_save">Save</string>
+    <string name="pc_recon_share">Share</string>
+    <string name="pc_recon_no_image">Pick an image first</string>
+    <string name="pc_recon_running">Processing… %1$s</string>
+    <string name="pc_recon_done">%1$s · %2$s · %3$d tile(s) · %4$d ms</string>
+    <string name="pc_recon_saved">Saved to Pictures/ProjectCamera</string>
+    <string name="pc_recon_error">Reconstruction failed: %1$s</string>
+    <string name="pc_recon_engine_ready">HG-ESR-NET model ready: %1$s  %2$s</string>
+    <string name="pc_recon_engine_missing">No HG-ESR-NET model installed: %1$s</string>
+    <string name="pc_recon_engine_missing_generic">install an exported ONNX file under app/src/main/assets/models/ (see _docs/HG-ESR-NET-EXPORT.md)</string>
 </resources>

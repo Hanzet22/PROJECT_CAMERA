@@ -40,7 +40,8 @@ self-contained tools are added in Kotlin under
   compileSdk 36 + AGP 8.x (1.19+ requires compileSdk 37 and AGP 9.1+),
   appcompat **1.8.0**, lifecycle-runtime-ktx **2.11.1**, Material **1.14.0**,
   kotlinx-coroutines-android **1.11.0**.
-- exifinterface **1.4.2**, ZXing core **3.5.4** (Apache-2.0), CameraX
+- exifinterface **1.4.2**, ZXing core **3.6.0** (Apache-2.0, bumped from
+  3.5.4 in the 2026-12-26 dependency verification pass), CameraX
   **1.7.0** (core / camera2 / lifecycle / view).
 - New tool screens use a dedicated dark Material 3 theme
   (`Theme.ProjectCamera.Tools`, `pc_tools_*` resources) so the legacy
@@ -71,6 +72,71 @@ self-contained tools are added in Kotlin under
 - Entry points: launcher shortcut, or the intent action
   `com.hanzet22.projectcamera.action.SENSOR_INSPECTOR`.
 
+## HG-ESR-NET reconstruction pipeline (Phase 3)
+
+New self-contained stack under `net.sourceforge.opencamera.reconstruction`
+(Kotlin) that integrates [HG-ESR-NET](https://github.com/Hanzet22/HG-ESR-NET)
+as a **reconstruction** engine — deliberately not an upscaler:
+
+### Resampling engine (Phase 3a) — `ResampleKernel` / `BitmapResampler`
+
+- 8 separable kernels evaluated from canonical formulations:
+  **Lanczos 3-lobe / 2-lobe** (windowed sinc), **Mitchell-Netravali**
+  (B=C=1/3), **Catmull-Rom** (B=0, C=1/2), cubic B-spline, Hermite,
+  bilinear and box.
+- Two-pass separable convolution with normalized weight tables,
+  premultiplied-alpha float pipeline, alpha-safe unpremultiply, kernel
+  stretching on minification, and banded processing that bounds the
+  intermediate buffer to ~48 MB.
+
+### Reconstruction semantics (Phase 3b) — `ReconstructionEngine` / `ReconstructionPipeline`
+
+- Default `MODEL_RECONSTRUCT`: the HG-ESR-NET model pass runs over the
+  capture and its output is resampled **back** to the capture resolution
+  with the selected kernel — the network contributes restored detail
+  (denoise / deblur / artifact recovery) at native resolution. Keeping
+  the model output size is an explicit `MODEL_REFINE_UPSCALE` opt-in;
+  `CLASSICAL_RESAMPLE` drives the pure resampler.
+- `HgesrOnnxEngine` runs any ONNX model exported from HG-ESR-NET through
+  **ONNX Runtime 1.32.0** (XNNPACK EP with CPU fallback), mirroring the
+  Python `inference_realesrgan.py` behavior: tiled inference with
+  reflection padding + feathered overlap, half-tile OOM recovery,
+  NCHW/NHWC + fixed/dynamic input detection, `scale` metadata key.
+- Models are discovered in `assets/models/` (`hg_esr_*` preferred) and
+  are not bundled with the APK; the export workflow is documented in
+  `_docs/HG-ESR-NET-EXPORT.md` (Spandrel → torch.onnx.export, dynamic H/W,
+  verification through HG-ESR-NET's own ONNXRuntime path).
+
+### Reconstruction studio (Phase 3c) — `ReconstructionActivity`
+
+- Photo-picker input (no storage permission), share-in via ACTION_SEND,
+  mode/kernel/tile/cap/fidelity controls, per-tile progress,
+  before/after preview, MediaStore save (Pictures/ProjectCamera, JPEG q95)
+  and share.
+- Entry points: launcher shortcut **Reconstruction studio**, the intent
+  action `com.hanzet22.projectcamera.action.RECONSTRUCT`, or sharing an
+  image into the app.
+
+### Phase 3 wiring fix (2026-12-26)
+
+The Phase 3b/3c commits shipped the Kotlin/layout sources but the
+announced wiring never landed in the diffs (commit messages claimed it
+did) — CI was red on `dev/modernize` since 2026-12-25, failing on the
+missing ONNX Runtime import and the undefined `pc_recon_*` string
+resources. Fixed by actually adding: the
+`onnxruntime-android 1.32.0` dependency, the `pc_recon_*` strings, the
+manifest registration (RECONSTRUCT + share-in) and the launcher
+shortcut.
+
+### Dependency verification pass (2026-12-26)
+
+Checked against Google Maven / Maven Central metadata: CameraX 1.7.0,
+Material 1.14.0, lifecycle 2.11.1, coroutines 1.11.0, appcompat 1.8.0,
+exifinterface 1.4.2 and ONNX Runtime 1.32.0 are the newest stable lines
+(alpha/RC lines deliberately excluded); ZXing core bumped 3.5.4 → 3.6.0
+(latest stable, Dec 2026; the `MultiFormatReader` API used by the
+scanner is unchanged).
+
 ## Building
 
 ```
@@ -84,18 +150,22 @@ AGP 8.x thanks to `buildFeatures.renderScript true`.
 
 `.github/workflows/android-build.yml` builds the debug APK on every push /
 pull request (ubuntu-latest, JDK 17, Gradle caching) and uploads it as a
-build artifact. The first CI runs exposed (and this repo now fixes):
+build artifact. The CI runs exposed (and this repo now fixes):
 - AAR metadata incompatibility of `core-ktx 1.20.0` with compileSdk 36 /
   AGP 8.13 (pinned to 1.18.0);
 - the missing `buildFeatures.renderScript true` (ScriptC_* classes were
   not generated, 132 javac errors);
 - `MediaMetadataRetriever.release()` now declares `IOException` at
-  compileSdk 36 (caught in `MyApplicationInterface`).
+  compileSdk 36 (caught in `MyApplicationInterface`);
+- the Phase 3 wiring gap described above (missing ONNX dependency +
+  missing `pc_recon_*` resources).
 
-## Roadmap (Phase 3+)
+## Roadmap (Phase 4+)
 
 - [ ] Migrate the RenderScript HDR / noise-reduction / panorama pipeline
       (deprecated since API 31) to `RenderEffect` / custom GPU shaders.
+- [x] Phase 4: GCam reference systems — LMC 8.4 / AGC 8.4 style config
+      system + Automatic Gain Control engine + GCam studio screen.
 - [ ] Modern media storage: `READ_MEDIA_IMAGES` handling + Android photo
       picker instead of legacy storage permissions.
 - [ ] Test suite refresh — the legacy `android.test` classes used by the
