@@ -212,8 +212,10 @@ object BitmapResampler {
      */
     private fun buildAxisTables(srcSize: Int, dstSize: Int, kernel: ResampleKernel): AxisTables {
         val scale = dstSize.toDouble() / srcSize
-        val filterScale = if (scale < 1.0) 1.0 / scale else 1.0
-        val support = kernel.support * filterScale.toFloat()
+        // Phase 3 CI fix: keep this a Float - the Double 1.0/scale form fed a
+        // Double division into kernel.weight(Float) and failed to compile.
+        val filterScale = (if (scale < 1.0) 1.0 / scale else 1.0).toFloat()
+        val support = kernel.support * filterScale
 
         val maxTaps = (2 * support).toInt() + 3
         val idxBuf = IntArray(maxTaps)
