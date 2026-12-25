@@ -140,8 +140,11 @@ class HgesrOnnxEngine private constructor(private val appContext: Context) : Rec
                     fixedH = if (inShape.size == 4 && inShape[hIdx] > 0) inShape[hIdx].toInt() else 0
 
                     val outName = created.outputInfo.keys.first()
+                    // ONNX Runtime Android exposes the custom metadata map
+                    // through OnnxModelMetadata.getCustomMetadata() (verified
+                    // against onnxruntime-android 1.32.0 via javap).
                     val meta = try {
-                        created.metadata.customMetadataMap
+                        created.metadata.customMetadata
                     } catch (e: Exception) {
                         null
                     }
