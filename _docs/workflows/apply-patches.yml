@@ -13,8 +13,14 @@
 #
 # Trigger: a push touching _docs/patches/** (or manual dispatch). The
 # resulting commit only touches source files, so this workflow never
-# re-triggers itself. Idempotent: if a patch is already applied, the
-# commit step exits cleanly.
+# re-triggers itself.
+#
+# Update 2026-12-26: per-patch idempotency — `git apply --check` gates
+# every patch, so a patch that no longer applies (already applied
+# upstream, e.g. 0002 which was applied manually via the contents API
+# before this workflow could be activated) is skipped with a notice
+# instead of failing the whole run. Applied patches can stay in the
+# folder as documentation.
 
 name: Apply staged patches
 
@@ -49,8 +55,12 @@ jobs:
             exit 0
           fi
           for p in "${patches[@]}"; do
-            echo "Applying $p"
-            git apply --verbose "$p"
+            if git apply --check "$p" 2>/dev/null; then
+              echo "Applying $p"
+              git apply --verbose "$p"
+            else
+              echo "Skipping $p (already applied or no longer applicable)"
+            fi
           done
 
       - name: Commit and push

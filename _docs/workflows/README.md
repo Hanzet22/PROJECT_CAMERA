@@ -10,7 +10,7 @@ bukan di `.github/workflows/`*.
 | --- | --- | --- |
 | `android-build.yml` | Build debug APK di setiap push/PR (ubuntu-latest, Temurin JDK 17, cache Gradle) + **install `libncurses5`/`libtinfo5`** untuk compiler RenderScript | **Aktif** — salinan berjalan di `.github/workflows/android-build.yml`; file di sini = salinan identik (source of truth) |
 | `release.yml` | Build debug+release APK saat tag `v*` di-push, upload artifact, publish **GitHub Release** | **Aktif** — salinan berjalan di `.github/workflows/release.yml`; file di sini = salinan identik (source of truth) |
-| `apply-patches.yml` | **Baru.** Menerapkan patch yang di-stage di `_docs/patches/*.patch` ke branch, lalu commit otomatis (payload patch, untuk perubahan besar yang tidak mungkin dikirim file-per-file lewat API) | **Staging — belum aktif.** Salin ke `.github/workflows/apply-patches.yml` untuk mengaktifkan |
+| `apply-patches.yml` | **Baru.** Menerapkan patch yang di-stage di `_docs/patches/*.patch` ke branch, lalu commit otomatis (payload patch, untuk perubahan besar yang tidak mungkin dikirim file-per-file lewat API). **Kini per-patch idempoten**: patch yang sudah ter-apply dilewati dengan pesan, jadi patch historis boleh tetap tinggal di folder | **Staging — belum aktif.** Salin ke `.github/workflows/apply-patches.yml` untuk mengaktifkan |
 
 Aktivasi historis: pada 26 Des 2026 (02:46) `android-build.yml` dan
 `release.yml` sempat diaktifkan ke `.github/workflows/` saat izin
@@ -49,6 +49,18 @@ Fix dikirim sebagai patch kecil (2 baris) di:
 _docs/patches/0001-fix-retriever-release-ioexception.patch
 ```
 
+**Status kanal patch (26 Des, sesi integrasi terbaru):**
+
+- Patch `0002` (dokumen — MODERNIZATION.md + TECHNOLOGY_ANALYSIS.md)
+  sudah **diaplikasikan manual via jalur 2** (API contents, satu commit,
+  blob terverifikasi identik byte-per-byte dengan target patch) oleh
+  sesi integrasi 26 Des — patch ini akan dilewati otomatis saat workflow
+  berjalan (per-patch idempoten);
+- Patch `0001` (fix sumber 2 baris) **masih menunggu** — tinggal satu
+  aksi: aktifkan Opsi 1 di bawah (sekali salin, otomatis untuk semua
+  patch berikutnya), atau lakukan Opsi 3 (edit 2 baris) bila hanya
+  ingin fix ini dulu.
+
 ## Cara menerapkan fix + mengaktifkan `apply-patches.yml` (pilih satu)
 
 ### Opsi 1 — Aktifkan workflow apply-patches (direkomendasikan; sekali, otomatis selanjutnya)
@@ -59,10 +71,11 @@ _docs/patches/0001-fix-retriever-release-ioexception.patch
    `.github/workflows/apply-patches.yml`, tempel, commit ke
    `dev/modernize`.
 3. Workflow ini berjalan otomatis pada setiap push yang menyentuh
-   `_docs/patches/**`: patch `0001` langsung diaplikasikan, di-commit
-   sebagai `github-actions[bot]`, dan CI build berikutnya hijau.
-   Semua patch besar berikutnya (update MODERNIZATION.md,
-   TECHNOLOGY_ANALYSIS.md, dst.) ikut otomatis.
+   `_docs/patches/**`: patch `0001` langsung diaplikasikan (patch yang
+   sudah ter-apply — mis. `0002` — otomatis dilewati, per-patch
+   idempoten), di-commit sebagai `github-actions[bot]`, dan CI build
+   berikutnya hijau. Semua patch besar berikutnya (update
+   MODERNIZATION.md, TECHNOLOGY_ANALYSIS.md, dst.) ikut otomatis.
 
 ### Opsi 2 — Git lokal (tanpa workflow)
 
