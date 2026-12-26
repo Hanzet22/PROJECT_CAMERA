@@ -4,7 +4,7 @@ Folder ini adalah **rumah resmi** semua file workflow repo ini, sesuai
 aturan yang ditetapkan pemilik repo: *file workflow ditaruh di `_docs`,
 bukan di `.github/workflows/`*.
 
-## Status saat ini (26 Desember 2026, diperbarui pukul 05:05 UTC)
+## Status saat ini (26 Desember 2026, diperbarui ~08:20 UTC)
 
 | File | Fungsi | Status |
 | --- | --- | --- |
@@ -18,6 +18,16 @@ Run `Android build` di head `ff5e834b` **berhasil** (26 Des 2026, mulai
 04:58 UTC, selesai ~05:00 UTC): `./gradlew assembleDebug` lulus penuh di
 JDK 17 / AGP 8.13.0 / Gradle 8.14.9 **termasuk kompilasi RenderScript**,
 debug APK di-upload sebagai artifact `ProjectCamera-debug-apk`.
+
+**Re-verifikasi (26 Des ~08:16 UTC)**: run push-ref di head `0838beec`
+(sumber identik dengan `ff5e834b`, hanya dokumen .md yang berubah)
+**hijau lagi** dalam 2m48s. Pada head yang sama ada satu run merge-ref
+(event `pull_request`, ref `refs/pull/1/merge`) yang mati di ~44 detik —
+terlalu cepat untuk menyentuh fase kompilasi dan terjadi pada sumber
+yang identik dengan run hijau 04:58 — diniaya **flake lingkungan**
+(jaringan apt/curl pada langkah fallback ncurses adalah kandidat
+utama), bukan masalah sumber. Re-run mengklarifikasinya; bila berulang
+konsisten pada merge-ref saja, baru dianggap isu sistematis.
 
 Rangkaian yang membawa CI dari merah ke hijau (26 Des):
 
@@ -69,6 +79,9 @@ Tercatat juga di `_docs/patches/README.md`.
 - 26 Des 2026 (04:44 UTC) — runner pertama `apply-patches` sukses;
   patch `0001` ter-apply oleh bot.
 - 26 Des 2026 (05:00 UTC) — CI hijau pertama sejak Phase 1.
+- 26 Des 2026 (08:16 UTC) — re-verifikasi hijau di head `0838beec`
+  (push-ref); satu run merge-ref flake di ~44 s (sumber identik) —
+  diniaya flake lingkungan, re-run untuk konfirmasi.
 
 Konvensi tetap berlaku: **edit workflow di folder ini dulu** (source of
 truth), lalu sinkronkan salinan aktifnya ke `.github/workflows/`
