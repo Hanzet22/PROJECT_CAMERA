@@ -1,0 +1,81 @@
+# PROJECT_CAMERA CI — GitHub Actions
+#
+# STAGED COPY - this file lives in _docs/workflows/ (see README.md there):
+# the GitHub App used to push this repo cannot write .github/workflows
+# (PUT 403 "refusing to allow a GitHub App to create or update workflow"),
+# so the final workflow text is staged here and activated by copying it to
+# .github/workflows/android-build.yml (manual step, documented in
+# _docs/workflows/README.md).
+#
+# Differences vs the currently active .github/workflows/android-build.yml:
+#   + "Install libncurses5/libtinfo5" step before the build step. Without
+#     it every CI run dies in ~50 s at :app:compileDebugRenderscript
+#     (build-tools 35 llvm-rs-cc links libncurses.so.5/libtinfo.so.5
+#     transitively, ubuntu-latest no longer ships them, AGP does not
+#     propagate LD_LIBRARY_PATH), masking all downstream errors.
+#
+# Builds the debug APK on every push / pull request (ubuntu-latest,
+# Temurin JDK 17, Gradle caching) and uploads the APK as a build artifact.
+
+name: Android build
+
+on:
+  push:
+    branches:
+      - dev/modernize
+      - main
+      - master
+  pull_request:
+    branches:
+      - dev/modernize
+      - main
+      - master
+  workflow_dispatch:
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build debug APK (JDK 17)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle (caching)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure gradlew is executable
+        run: chmod +x gradlew
+
+      - name: Install libncurses5/libtinfo5 (RenderScript compiler dependency)
+        run: |
+          set -e
+          if ! ldconfig -p | grep -q "libncurses.so.5"; then
+            sudo apt-get install -y libncurses5 libtinfo5 || {
+              mkdir -p /tmp/nc5 && cd /tmp/nc5
+              curl -fsSLO http://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libncurses5_6.3-2_amd64.deb
+              curl -fsSLO http://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libtinfo5_6.3-2_amd64.deb
+              for f in *.deb; do dpkg-deb -x "$f" root; done
+              sudo cp root/lib/x86_64-linux-gnu/libncurses.so.5* root/lib/x86_64-linux-gnu/libtinfo.so.5* /usr/lib/x86_64-linux-gnu/
+              sudo ldconfig
+            }
+          fi
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProjectCamera-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
