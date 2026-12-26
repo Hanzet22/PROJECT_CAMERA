@@ -27,6 +27,7 @@ import net.sourceforge.opencamera.pipeline.profile.ProfileStore
 import net.sourceforge.opencamera.pipeline.profile.ProcessingProfile
 import net.sourceforge.opencamera.pipeline.queue.JobSpec
 import net.sourceforge.opencamera.pipeline.queue.JobStatus
+import net.sourceforge.opencamera.pipeline.queue.JobType
 import net.sourceforge.opencamera.pipeline.queue.ProcessingEngine
 import net.sourceforge.opencamera.pipeline.queue.ProcessingJob
 import net.sourceforge.opencamera.pipeline.queue.ProcessingJobQueue
