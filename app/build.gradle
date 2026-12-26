@@ -52,6 +52,9 @@ apply plugin: 'org.jetbrains.kotlin.plugin.serialization'
 //   versioned .pcprofile documents of the pipeline stack
 //   (net.sourceforge.opencamera.pipeline.profile). The serialization
 //   compiler plugin rides the same 2.5.0 toolchain version.
+// - kotlinx-coroutines-test 1.11.0 (test-only) rides the same stable
+//   coroutines line as coroutines-android 1.11.0 (1.12 is still rc01) for
+//   the virtual-time ProcessingJobQueueTest.
 //
 // Dependency verification pass (2026-12-26, metadata checked against
 // Google Maven / Maven Central):
@@ -152,4 +155,6 @@ dependencies {
     implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0'
 
     testImplementation 'junit:junit:4.13.2'
+    // Phase 6e: virtual-time tests for the coroutine job queue
+    testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0'
 }
