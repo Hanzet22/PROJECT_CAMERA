@@ -32,11 +32,24 @@ apply plugin: 'org.jetbrains.kotlin.android'
 //   line on Maven Central, Nov 2026, Apache-2.0) powers the HG-ESR-NET
 //   on-device reconstruction engine (HgesrOnnxEngine).
 //
+// Phase 5 notes:
+// - com.google.ai.edge.litert:litert 2.5.0 (newest stable line on Google
+//   Maven, release r26a 2026-12-16, Apache-2.0) powers the live
+//   intelligence scene classifier (net.sourceforge.opencamera.live
+//   .SceneClassifier) through the official CompiledModel Kotlin API.
+//   The deprecated org.tensorflow.lite.Interpreter surface is NOT used
+//   (upstream guidance: LiteRT runtime skill, 2026-10-28). No GPU
+//   artifact needed - the classifier runs on Accelerator.CPU. AGP keeps
+//   .tflite assets uncompressed by default, so SceneClassifier can
+//   memory-map models out of assets/models/ as-is. minSdk 29 satisfies
+//   the minSdk 24 the 2.x AARs declare.
+//
 // Dependency verification pass (2026-12-26, metadata checked against
 // Google Maven / Maven Central):
 // - CameraX 1.7.0, Material 1.14.0, lifecycle 2.11.1, coroutines 1.11.0,
-//   appcompat 1.8.0, exifinterface 1.4.2 and ONNX Runtime 1.32.0 are the
-//   newest stable releases on their channels (alpha/RC lines excluded).
+//   appcompat 1.8.0, exifinterface 1.4.2, ONNX Runtime 1.32.0 and LiteRT
+//   2.5.0 are the newest stable releases on their channels (alpha/RC
+//   lines excluded).
 // - ZXing core bumped 3.5.4 -> 3.6.0 (latest stable, Dec 2026); the
 //   MultiFormatReader API used by ScannerActivity is unchanged.
 
@@ -119,6 +132,11 @@ dependencies {
 
     // Phase 3b: HG-ESR-NET on-device reconstruction engine (ONNX Runtime)
     implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'
+
+    // Phase 5: LiteRT (Google AI Edge) live scene intelligence -
+    // CompiledModel Kotlin API, CPU accelerator, model-optional runtime
+    // (see net.sourceforge.opencamera.live.SceneClassifier)
+    implementation 'com.google.ai.edge.litert:litert:2.5.0'
 
     testImplementation 'junit:junit:4.13.2'
 }
