@@ -4,98 +4,75 @@ Folder ini adalah **rumah resmi** semua file workflow repo ini, sesuai
 aturan yang ditetapkan pemilik repo: *file workflow ditaruh di `_docs`,
 bukan di `.github/workflows/`*.
 
-## Status saat ini (26 Desember 2026)
+## Status saat ini (26 Desember 2026, diperbarui pukul 05:05 UTC)
 
 | File | Fungsi | Status |
 | --- | --- | --- |
 | `android-build.yml` | Build debug APK di setiap push/PR (ubuntu-latest, Temurin JDK 17, cache Gradle) + **install `libncurses5`/`libtinfo5`** untuk compiler RenderScript | **Aktif** — salinan berjalan di `.github/workflows/android-build.yml`; file di sini = salinan identik (source of truth) |
 | `release.yml` | Build debug+release APK saat tag `v*` di-push, upload artifact, publish **GitHub Release** | **Aktif** — salinan berjalan di `.github/workflows/release.yml`; file di sini = salinan identik (source of truth) |
-| `apply-patches.yml` | **Baru.** Menerapkan patch yang di-stage di `_docs/patches/*.patch` ke branch, lalu commit otomatis (payload patch, untuk perubahan besar yang tidak mungkin dikirim file-per-file lewat API). **Kini per-patch idempoten**: patch yang sudah ter-apply dilewati dengan pesan, jadi patch historis boleh tetap tinggal di folder | **Staging — belum aktif.** Salin ke `.github/workflows/apply-patches.yml` untuk mengaktifkan |
+| `apply-patches.yml` | Menerapkan patch yang di-stage di `_docs/patches/*.patch` ke branch, lalu commit otomatis sebagai `github-actions[bot]` (payload patch, untuk perubahan besar yang tidak mungkin dikirim file-per-file lewat API). **Per-patch idempoten**: patch yang sudah ter-apply dilewati dengan pesan, jadi patch historis boleh tetap tinggal di folder | **Aktif** — di-sync ke `.github/workflows/apply-patches.yml` (26 Des 04:37 UTC); runner pertama sukses 04:44 UTC dan menerapkan patch `0001` |
 
-Aktivasi historis: pada 26 Des 2026 (02:46) `android-build.yml` dan
-`release.yml` sempat diaktifkan ke `.github/workflows/` saat izin
-`workflows` masih tersedia. Izin tersebut kini **dicabut kembali** —
-setiap penulisan `.github/workflows/*.yml` lewat API ditolak:
+## CI saat ini: HIJAU ✅ (pertama kali sejak Phase 1)
 
-> PUT 403 — *Resource not accessible by integration*
+Run `Android build` di head `ff5e834b` **berhasil** (26 Des 2026, mulai
+04:58 UTC, selesai ~05:00 UTC): `./gradlew assembleDebug` lulus penuh di
+JDK 17 / AGP 8.13.0 / Gradle 8.14.9 **termasuk kompilasi RenderScript**,
+debug APK di-upload sebagai artifact `ProjectCamera-debug-apk`.
 
-Karena itu konvensi berlaku kembali penuh: **edit workflow di sini dulu**,
-aktivasi ke `.github/workflows/` dilakukan manual oleh pemilik repo.
+Rangkaian yang membawa CI dari merah ke hijau (26 Des):
 
-## CI saat ini: MERAH — fix sudah di-stage, tinggal diaktifkan
+1. **04:37 UTC** — `apply-patches.yml` di-sync ke `.github/workflows/`
+   (kepala `62ecd3d4`); build pada head itu masih merah karena patch
+   `0001` belum ter-apply.
+2. **04:44 UTC** — push pemicu `_docs/patches/README.md` (`282447e2`)
+   menjalankan runner pertama; patch `0001` diterapkan otomatis oleh
+   `github-actions[bot]` sebagai commit `2f856b9a` (tepat +2/−2 baris di
+   `MainActivity.java` dan `MyApplicationInterface.java`; `0002` dilewati
+   gate per-patch karena sudah diaplikasikan manual sebelumnya).
+3. **04:57 UTC** — push non-bot berikutnya (`ff5e834b`) memicu
+   `Android build` di atas head yang sudah berisi fix → **hijau**.
 
-CI (`Android build`) masih gagal di `:app:compileDebugJavaWithJavac`
- dengan error:
+**Pelajaran operasional (penting):** push oleh `github-actions[bot]`
+memakai `GITHUB_TOKEN`, dan GitHub Actions **tidak memicu workflow lain**
+dari event yang dibuat `GITHUB_TOKEN`. Akibatnya commit hasil patch tidak
+otomatis memicu build — selalu butuh satu push non-bot (mis. pembaruan
+dokumen kecil) atau `workflow_dispatch` manual setelah patch diterapkan.
+Tercatat juga di `_docs/patches/README.md`.
 
-```
-MyApplicationInterface.java:2294: error: unreported exception IOException;
-must be caught or declared to be thrown
-                    retriever.release();
-```
+## Kanal patch (`_docs/patches/`) — status
 
-Penyebab: pada compileSdk 36, `MediaMetadataRetriever.release()`
-mendeklarasikan `throws IOException`, sedangkan kedua pemanggil
-(video-thumbnail) hanya menangkap `RuntimeException`. Error ini terselubung
-selama ini karena CI selalu mati lebih dulu di
-`:app:compileDebugRenderscript` (langkah ncurses baru berfungsi 26 Des).
+- `0001-fix-retriever-release-ioexception.patch` — **TER-APPLY** oleh bot
+  (commit `2f856b9a`); fix compileSdk 36
+  `MediaMetadataRetriever.release()` `throws IOException` (multi-catch
+  `IOException | RuntimeException`, 2 baris).
+- `0002-docs-ci-green-verification-and-patch-channel.patch` — ter-apply
+  manual via API contents (26 Des); otomatis dilewati gate per-patch.
+- Patch historis dibiarkan di folder sebagai dokumentasi; runner akan
+  selalu melewatinya (idempoten).
 
-**Fix sudah diverifikasi lokal**: `:app:assembleDebug` hijau penuh
-(JDK 17, AGP 8.13.0, Gradle 8.14.9, kompilasi RenderScript termasuk) —
-build lolos pertama sejak Phase 1.
+### Untuk patch berikutnya
 
-Fix dikirim sebagai patch kecil (2 baris) di:
+1. Commit patch baru ke `_docs/patches/` (dengan nomor urut + deskripsi).
+2. Runner `apply-patches` otomatis menerapkannya pada push tersebut.
+3. Karena aturan `GITHUB_TOKEN` di atas, lakukan satu push non-bot kecil
+   (pembaruan status README di salah satu folder `_docs`) agar build CI
+   berjalan di head terbaru.
 
-```
-_docs/patches/0001-fix-retriever-release-ioexception.patch
-```
+## Riwayat aktivasi
 
-**Status kanal patch (26 Des, sesi integrasi terbaru):**
+- 26 Des 2026 (02:46 UTC) — `android-build.yml` dan `release.yml`
+  diaktifkan ke `.github/workflows/` saat izin `workflows` masih
+  tersedia; izin itu kini dicabut kembali (PUT 403 *Resource not
+  accessible by integration*).
+- 26 Des 2026 (04:37 UTC) — `apply-patches.yml` di-sync ke
+  `.github/workflows/` (tiga commit sinkronisasi di head `62ecd3d4`).
+- 26 Des 2026 (04:44 UTC) — runner pertama `apply-patches` sukses;
+  patch `0001` ter-apply oleh bot.
+- 26 Des 2026 (05:00 UTC) — CI hijau pertama sejak Phase 1.
 
-- Patch `0002` (dokumen — MODERNIZATION.md + TECHNOLOGY_ANALYSIS.md)
-  sudah **diaplikasikan manual via jalur 2** (API contents, satu commit,
-  blob terverifikasi identik byte-per-byte dengan target patch) oleh
-  sesi integrasi 26 Des — patch ini akan dilewati otomatis saat workflow
-  berjalan (per-patch idempoten);
-- Patch `0001` (fix sumber 2 baris) **masih menunggu** — tinggal satu
-  aksi: aktifkan Opsi 1 di bawah (sekali salin, otomatis untuk semua
-  patch berikutnya), atau lakukan Opsi 3 (edit 2 baris) bila hanya
-  ingin fix ini dulu.
-
-## Cara menerapkan fix + mengaktifkan `apply-patches.yml` (pilih satu)
-
-### Opsi 1 — Aktifkan workflow apply-patches (direkomendasikan; sekali, otomatis selanjutnya)
-
-1. Buka `apply-patches.yml` di folder ini, klik **Raw**, salin seluruh
-   isinya.
-2. Di root repo: *Add file → Create new file*, ketik path
-   `.github/workflows/apply-patches.yml`, tempel, commit ke
-   `dev/modernize`.
-3. Workflow ini berjalan otomatis pada setiap push yang menyentuh
-   `_docs/patches/**`: patch `0001` langsung diaplikasikan (patch yang
-   sudah ter-apply — mis. `0002` — otomatis dilewati, per-patch
-   idempoten), di-commit sebagai `github-actions[bot]`, dan CI build
-   berikutnya hijau. Semua patch besar berikutnya (update
-   MODERNIZATION.md, TECHNOLOGY_ANALYSIS.md, dst.) ikut otomatis.
-
-### Opsi 2 — Git lokal (tanpa workflow)
-
-```bash
-git checkout dev/modernize && git pull
-git apply _docs/patches/0001-fix-retriever-release-ioexception.patch
-git add -A && git commit -m "Fix CI: MediaMetadataRetriever.release() IOException handling"
-git push
-```
-
-### Opsi 3 — Edit manual di web (paling cepat untuk fix ini saja)
-
-Ubah 2 baris berikut:
-
-- `app/src/main/java/net/sourceforge/opencamera/MyApplicationInterface.java`
-  baris 2296: `catch(RuntimeException ex)` →
-  `catch(IOException | RuntimeException ex)`
-- `app/src/main/java/net/sourceforge/opencamera/MainActivity.java`
-  baris 3354: `catch(RuntimeException ex)` →
-  `catch(IOException | RuntimeException ex)`
+Konvensi tetap berlaku: **edit workflow di folder ini dulu** (source of
+truth), lalu sinkronkan salinan aktifnya ke `.github/workflows/`
+secara manual oleh pemilik repo bila izin `workflows` tersedia.
 
 ## Catatan penting
 
