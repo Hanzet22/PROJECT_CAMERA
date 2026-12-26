@@ -9,14 +9,14 @@ import androidx.camera.core.ImageProxy
  *
  * Runs on the CameraX ImageAnalysis analyzer thread and drives, per frame:
  *
- * 1. every frame      — luma grid + metering stats + motion energy
- *                       ([LiveMeter], 96-column grid, ~7k samples);
- * 2. every other frame — focus peaking on a wider 256-column grid
- *                       ([FocusPeaking], when enabled);
- * 3. every N frames    — LiteRT scene classification on an upright RGB
- *                       sample of the frame ([SceneClassifier], optional);
- * 4. every M frames    — a rendered 64-bin histogram bitmap for the UI;
- * 5. always            — [CaptureAdvisor] fusion into recommendations.
+ * 1. every frame       — luma grid + metering stats + motion energy
+ *                        ([LiveMeter], 96-column grid, ~7k samples);
+ * 2. every other frame  — focus peaking on a wider 256-column grid
+ *                        ([FocusPeaking], when enabled);
+ * 3. every N frames     — LiteRT scene classification on an upright RGB
+ *                        sample of the frame ([SceneClassifier], optional);
+ * 4. every M frames     — a rendered 64-bin histogram bitmap for the UI;
+ * 5. always             — [CaptureAdvisor] fusion into recommendations.
  *
  * The [Snapshot] handed to [onFrame]'s callback carries the latest of
  * everything (bitmaps are only rebuilt at their cadence), so the UI can
@@ -52,6 +52,7 @@ class LiveAnalysisPipeline(
     private val lumaMeans = ArrayDeque<Double>()
     private var lastScene: List<SceneClassifier.TopLabel>? = null
     private var lastPeakCoverage = -1.0
+    private var lastClassifierFrame = -CLASSIFIER_INTERVAL
 
     /**
      * Processes one CameraX frame. [onUpdate] is invoked on the analyzer
@@ -167,9 +168,9 @@ class LiveAnalysisPipeline(
 
     /**
      * Samples the YUV_420_888 frame into a compact upright RGB array for
-     * the scene model: nearest-neighbor downsample to at most
-     * [maxDim] columns, sensor rotation applied during sampling (0/90/180/
-     * 270), full-range BT.601 YUV -> RGB conversion per sampled pixel.
+     * the scene model: nearest-neighbor downsample to at most [maxDim]
+     * columns, sensor rotation (0/90/180/270) applied during sampling,
+     * full-range BT.601 YUV -> RGB conversion per sampled pixel.
      */
     private fun extractUprightRgb(image: ImageProxy, maxDim: Int): RgbSample? {
         return try {
@@ -177,8 +178,11 @@ class LiveAnalysisPipeline(
             val sensorH = image.height
             val rotation = ((image.imageInfo.rotationDegrees % 360) + 360) % 360
             val swap = rotation == 90 || rotation == 270
-            val outW = if (swap) sensorH.coerceAtMost(maxDim) else sensorW.coerceAtMost(maxDim)
-            val outH = if (swap) sensorW.coerceAtMost(maxDim) else sensorH.coerceAtMost(maxDim)
+            // upright frame dimensions before downsampling
+            val uprightW = if (swap) sensorH else sensorW
+            val uprightH = if (swap) sensorW else sensorH
+            val outW = uprightW.coerceAtMost(maxDim)
+            val outH = uprightH.coerceAtMost(maxDim)
             if (outW <= 0 || outH <= 0) return null
 
             val yPlane = image.planes[0]
@@ -197,46 +201,28 @@ class LiveAnalysisPipeline(
             val pixels = IntArray(outW * outH)
             var index = 0
             for (uy in 0 until outH) {
-                // upright (ux, uy) -> sensor (sx, sy)
-                val sx: Int
-                val sy: Int
-                when (rotation) {
-                    90 -> {
-                        sx = uy
-                        sy = sensorH - 1 - uy * 0 // replaced below
-                        // upright width = sensorH: ux in [0, sensorH)
-                        sy = sensorH - 1 - uy * 0
-                    }
-                    else -> {
-                        sx = 0
-                        sy = 0
-                    }
-                }
-                pixels[index++] = 0
-            }
-            // The loop above is intentionally re-implemented below with the
-            // correct per-rotation index math; keeping it single-pass.
-            index = 0
-            for (uy in 0 until outH) {
+                val sampleY = (uy * uprightH) / outH
                 for (ux in 0 until outW) {
+                    val sampleX = (ux * uprightW) / outW
+                    // upright (sampleX, sampleY) -> sensor (sx, sy)
                     val sx: Int
                     val sy: Int
                     when (rotation) {
                         90 -> {
-                            sx = uy
-                            sy = sensorH - 1 - ux
+                            sx = sampleY
+                            sy = sensorH - 1 - sampleX
                         }
                         180 -> {
-                            sx = sensorW - 1 - ux
-                            sy = sensorH - 1 - uy
+                            sx = sensorW - 1 - sampleX
+                            sy = sensorH - 1 - sampleY
                         }
                         270 -> {
-                            sx = sensorW - 1 - uy
-                            sy = ux
+                            sx = sensorW - 1 - sampleY
+                            sy = sampleX
                         }
                         else -> {
-                            sx = ux
-                            sy = uy
+                            sx = sampleX
+                            sy = sampleY
                         }
                     }
                     val yVal = (yBuffer.get(sy * yRow + sx * yPix).toInt() and 0xFF)
