@@ -4,7 +4,7 @@
 > Analisis teknologi dan fitur yang bagus untuk pengembangan PROJECT_CAMERA.
 > Referensi utama: **LMC 8.4** (Hasli), **AGC** (BigKaka), CameraX modern, Photon Camera, RealCamMI, dan best practices Android Camera.
 
-**Versi:** v2 (26 Desember 2026 — update dari v1: keputusan teknologi Phase 5 sudah **dikomit**, lihat §8)  
+**Versi:** v2.1 (26 Desember 2026 — update dari v2: **CI hijau terverifikasi**, lihat §9, §11 item 1)  
 **Branch:** `dev/modernize`
 
 ---
@@ -17,8 +17,8 @@ PROJECT_CAMERA adalah fork dari **Open Camera 1.48.3** yang sudah dimodernisasi:
 - Phase 3: HG-ESR-NET reconstruction pipeline (ONNX Runtime 1.32.0)
 - Phase 4: GCam-style config system + AGC engine + GCam Studio
 - Phase 5: **Live intelligence** — LiveMeter + FocusPeaking + CaptureAdvisor + scene classifier **LiteRT 2.5.0** (CompiledModel API) + Live studio (baru, §9)
-- Workflows di-stage di `_docs/workflows/` (CI fix + release workflow + panduan aktivasi)
-- CI aktif di `.github/workflows/android-build.yml`; fix libncurses5 menunggu aktivasi manual (lihat `_docs/workflows/README.md`)
+- Workflows di-stage di `_docs/workflows/` (source of truth) — ketiganya **AKTIF** di `.github/workflows/`: android-build.yml, release.yml, apply-patches.yml
+- **CI hijau** di `Android build` sejak 26 Des ~05:00 UTC (debug APK di-upload sebagai artifact tiap push/PR)
 
 ---
 
@@ -199,7 +199,7 @@ Semua di `app/src/main/java/net/sourceforge/opencamera/live/` + resources:
 | Studio | `LiveIntelligenceActivity.kt` + `activity_live.xml` | Preview + overlay peaking + histogram + readout metering + label scene + kartu advisor + toggle peaking + pause/resume |
 | Wiring | Manifest (`LIVE_INTELLIGENCE` action), shortcuts.xml (`pc_shortcut_live`), `pc_live_*` strings, `build.gradle` (LiteRT 2.5.0) | Semua entry point + resource |
 
-**Status build:** **terverifikasi hijau penuh** — dengan fix `MediaMetadataRetriever.release()` (staged di `_docs/patches/0001-fix-retriever-release-ioexception.patch`), `:app:assembleDebug` lulus end-to-end secara lokal (JDK 17, AGP 8.13.0, Gradle 8.14.9, kompilasi RenderScript termasuk): build lolos pertama sejak Phase 1. Di CI, fix menunggu aktivasi `_docs/workflows/apply-patches.yml` (satu langkah manual — `README.md` di folder itu).
+**Status build:** **hijau penuh, terverifikasi di CI** — fix `MediaMetadataRetriever.release()` (multi-catch `IOException | RuntimeException`) diterapkan otomatis oleh workflow `apply-patches.yml` sebagai commit `2f856b9a` (+2/−2 baris), dan run `Android build` di head `ff5e834b` **sukses** pada 26 Des ~05:00 UTC: `:app:assembleDebug` lulus end-to-end di CI (JDK 17, AGP 8.13.0, Gradle 8.14.9, kompilasi RenderScript termasuk) — **build hijau pertama sejak Phase 1**, debug APK ter-upload sebagai artifact `ProjectCamera-debug-apk`.
 
 ---
 
@@ -219,7 +219,7 @@ Agar siapa pun bisa drop-in model tanpa menyentuh kode:
 
 | # | Item | Teknologi | Ruang lingkup | Kriteria selesai | Risiko |
 |---|---|---|---|---|---|
-| 1 | **Aktivasi workflow** (blokir pertama) | GitHub Actions | android-build.yml + release.yml sudah AKTIF (26 Des 02:46); tersisa: salin `apply-patches.yml` → `.github/workflows/` agar patch 0001 (fix CI, sudah diverifikasi lokal) ter-apply otomatis | CI hijau di push berikutnya | Rendah — fix sudah diverifikasi lokal |
+| 1 | ~~**Aktivasi workflow**~~ — **SELESAI (26 Des)** | GitHub Actions | Ketiga workflow AKTIF (android-build + release sejak 02:46; apply-patches di-sync 04:37, run pertama 04:44 menerapkan patch 0001 otomatis sebagai `2f856b9a`) | ✅ **CI hijau** di `ff5e834b` (~05:00 UTC) | — |
 | 2 | **Model scene reference** | LiteRT | Export MobileNet int8 → `pc_scene_224.tflite` + labels + `_docs/SCENE-MODEL-EXPORT.md` | Model terbuka di studio, top-3 akurat di 10 scene uji | Sedang — konversi int8 |
 | 3 | **Multi-frame burst capture (HDR+ style)** | Camera2 burst + align di Kotlin | 3–7 frame exposure bracket → align (phase correlation grid) → merge weighted | Merge mengalahkan single-frame di uji highlight/shadow | Tinggi — align itu inti LMC/AGC; mulai dari grid coarse |
 | 4 | **Migrasi RenderScript → GPU** | RenderEffect / OpenGL ES | Port `src/main/rs` (HDR/NR/panorama) satu script per PR | Build tanpa `renderScript true`; langkah ncurses dihapus | Tinggi — perubahan perilaku visual; uji A/B |
@@ -227,14 +227,14 @@ Agar siapa pun bisa drop-in model tanpa menyentuh kode:
 | 6 | **CameraX Extensions** | CameraX 1.7 Extensions | Mode Night/Bokeh OEM di tools terpisah dulu | Fallback jelas di perangkat tanpa OEM ext | Rendah |
 | 7 | **R8 + version catalog** | Gradle | `libs.versions.toml` + minify release + keep rules LiteRT/ONNX/ZXing | assembleRelease sukses & APK < baseline | Sedang |
 
-**Urutan yang saya sarankan:** 1 → 2 → 5 → 3 → 4 → 6 → 7. Item 1 & 2 menyelesaikan Phase 5; item 3 adalah lompatan kualitas terbesar bergaya LMC/AGC; item 4 membuka AGP 9.
+**Urutan yang saya sarankan:** 2 → 5 → 3 → 4 → 6 → 7 (item 1 sudah selesai). Item 2 menuntaskan Phase 5; item 3 adalah lompatan kualitas terbesar bergaya LMC/AGC; item 4 membuka AGP 9.
 
 ---
 
-## 12. Kesimpulan (v2)
+## 12. Kesimpulan (v2.1)
 
-Phase 5 mengeksekusi keputusan teknologi yang sebelumnya masih berupa daftar opsi: **LiteRT 2.5.0 via CompiledModel** kini dipakai nyata di sistem Live Intelligence (metering + peaking + advisor + scene classifier + studio), dengan pola model-opsional yang sama seperti Phase 3/4. Dua runtime on-device kini punya peran bersih: **ONNX Runtime** = rekonstruksi (HG-ESR-NET), **LiteRT** = inteligensi real-time. Build kini terverifikasi hijau penuh secara lokal (`assembleDebug` lulus termasuk RenderScript — pertama kali sejak Phase 1); di CI, fix sudah di-stage sebagai patch kecil dan menunggu satu aktivasi `apply-patches.yml`. Langkah lanjutan tercepat: aktivasi itu, lalu model scene reference.
+Phase 5 mengeksekusi keputusan teknologi yang sebelumnya masih berupa daftar opsi: **LiteRT 2.5.0 via CompiledModel** kini dipakai nyata di sistem Live Intelligence (metering + peaking + advisor + scene classifier + studio), dengan pola model-opsional yang sama seperti Phase 3/4. Dua runtime on-device kini punya peran bersih: **ONNX Runtime** = rekonstruksi (HG-ESR-NET), **LiteRT** = inteligensi real-time. **CI kini hijau penuh dan terverifikasi** (26 Des ~05:00 UTC): patch 0001 diterapkan otomatis oleh `apply-patches.yml` (bot, `2f856b9a`), `Android build` lulus termasuk RenderScript, APK ter-upload tiap push. Blokir terbesar Phase 1–5 resmi tuntas; langkah lanjutan tercepat: model scene reference (§11 item 2).
 
 ---
 
-*Dokumen ini dihasilkan dari analisis teknologi LMC 8.4, AGC, CameraX, Photon Camera, RealCamMI, dan best practices Android Camera (Desember 2026). v2 menambahkan keputusan teknologi dikomit + peta implementasi lanjutan; pembaruan 26 Des menambahkan verifikasi build hijau penuh (lokal) + kanal patch-as-payload (`_docs/patches/`).*
+*Dokumen ini dihasilkan dari analisis teknologi LMC 8.4, AGC, CameraX, Photon Camera, RealCamMI, dan best practices Android Camera (Desember 2026). v2 menambahkan keputusan teknologi dikomit + peta implementasi lanjutan; pembaruan 26 Des menambahkan verifikasi build hijau (lokal) + kanal patch-as-payload (`_docs/patches/`); v2.1 (26 Des ~05:05 UTC) mencatat CI hijau terverifikasi — ketiga workflow aktif, patch 0001 auto-applied, run Android build sukses.*
