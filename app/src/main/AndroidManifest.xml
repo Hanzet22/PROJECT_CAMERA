@@ -162,6 +162,23 @@
             </intent-filter>
         </activity>
 
+        <!-- PROJECT_CAMERA Phase 5: live intelligence studio (LiteRT scene
+             classifier + metering + focus peaking + capture advisor).
+             Reached via launcher shortcut or the LIVE_INTELLIGENCE intent
+             action. Uses the existing CAMERA permission. -->
+        <activity
+            android:name="net.sourceforge.opencamera.live.LiveIntelligenceActivity"
+            android:label="@string/pc_live_title"
+            android:theme="@style/Theme.ProjectCamera.Tools"
+            android:screenOrientation="portrait"
+            android:exported="true"
+            >
+            <intent-filter>
+                <action android:name="com.hanzet22.projectcamera.action.LIVE_INTELLIGENCE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <!-- should not change the android:name, including moving to a subpackage - see http://android-developers.blogspot.co.uk/2011/06/things-that-cannot-change.html -->
         <receiver
             android:icon="@mipmap/ic_launcher"
@@ -188,7 +205,7 @@
                  <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
-               android:name="android.appwidget.provider"
+               android:name="android.app.widget.provider"
                android:resource="@xml/widget_info_take_photo" />
         </receiver>
         <!-- should not change the android:name, including moving to a subpackage - see http://android-developers.blogspot.co.uk/2011/06/things-that-cannot-change.html -->
