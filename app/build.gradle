@@ -70,8 +70,8 @@ android {
         applicationId 'com.hanzet22.projectcamera'
         minSdk 29
         targetSdk 36
-        versionCode 82
-        versionName '1.48.3-dev2'
+        versionCode 83
+        versionName '1.48.3-dev3'
 
         renderscriptTargetApi 21
 
