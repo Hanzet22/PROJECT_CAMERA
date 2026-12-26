@@ -150,8 +150,8 @@ the following:
    compiler (`llvm-rs-cc`, build-tools 35) links `libncurses.so.5` +
    `libtinfo.so.5` **transitively** (through `libLLVM_android.so` /
    `libclang_android.so`), and AGP does not propagate `LD_LIBRARY_PATH`,
-   so the libraries must be installed system-wide. The install step is
-   now **staged in `_docs/workflows/android-build.yml`** (see the
+   so the libraries must be installed system-wide. The install step now
+   lives in the **active `_docs/workflows/android-build.yml`** (see the
    Workflows section below).
 2. **`ReconstructionActivity.kt`**: the class KDoc contained the literal
    `image/*` — Kotlin block comments **nest** (unlike Java), so it
@@ -168,8 +168,9 @@ the following:
    now catches it.
 
 With the ncurses shim applied locally, `./gradlew assembleDebug` is
-GREEN (debug APK produced). Once the staged workflow step is activated,
-CI goes green with it.
+GREEN (debug APK produced) — and since 2026-12-26 ~05:00 UTC CI is
+green with it (the staged ncurses step went live together with the rest
+of the workflow).
 
 ## GCam reference systems (Phase 4) — AGC + LMC-style configs
 
@@ -311,7 +312,9 @@ Workflow files live in `_docs/workflows/` (owner mandate — the standard
 tooling). History: the `workflows` permission was briefly available and
 android-build.yml + release.yml were activated on 2026-12-26 02:46; it
 has since been revoked again (PUT 403 "Resource not accessible by
-integration"), so the staging convention is fully back in force:
+integration"). At 04:37 UTC the same day the applier workflow was synced
+manually into `.github/workflows/`, so **all three workflows are now
+active**:
 
 - `_docs/workflows/android-build.yml` — mirror of the ACTIVE CI workflow
   (including the libncurses5/libtinfo5 install step that fixed
@@ -319,8 +322,9 @@ integration"), so the staging convention is fully back in force:
 - `_docs/workflows/release.yml` — mirror of the ACTIVE tag-driven
   release workflow (assembleDebug + assembleRelease → artifacts →
   GitHub Release via softprops/action-gh-release@v2);
-- `_docs/workflows/apply-patches.yml` — NEW, staged & pending
-  activation: the patch-as-payload applier (see below);
+- `_docs/workflows/apply-patches.yml` — ACTIVE (synced 2026-12-26
+  04:37 UTC; first run 04:44 UTC applied patch 0001): the
+  patch-as-payload applier (see below);
 - `_docs/workflows/README.md` — status table + activation guide.
 
 Going forward: workflow edits land here first; this folder is the
@@ -331,11 +335,13 @@ source of truth.
 The GitHub contents API takes whole files, and the legacy Open Camera
 sources are 150–270 KB each — too large to push file-by-file from the
 integration tooling. Changes that big are staged as small git patches
-(1–3 KB) under `_docs/patches/` and applied by the staged
-`apply-patches.yml` once it is activated (it commits as
-github-actions[bot] and never re-triggers itself). Applied patches stay
-in the folder as documentation of every change that came through this
-channel.
+(1–3 KB) under `_docs/patches/` and applied by the now-active
+`apply-patches.yml` (it commits as github-actions[bot] and never
+re-triggers itself). Applied patches stay in the folder as
+documentation of every change that came through this channel. Note:
+the bot's push cannot trigger other workflows (GITHUB_TOKEN events do
+not cascade), so after each applied patch one small non-bot push (or a
+manual dispatch) is needed to run CI on the fixed head.
 
 ## Building
 
@@ -346,7 +352,7 @@ channel.
 JDK 17 required. RenderScript sources (`app/src/main/rs`) compile under
 AGP 8.x thanks to `buildFeatures.renderScript true`; on modern runner
 images the ncurses 5 libraries must be present for `llvm-rs-cc` (see
-the staged `_docs/workflows/android-build.yml` install step).
+the `_docs/workflows/android-build.yml` install step).
 
 ## CI
 
@@ -362,23 +368,24 @@ build artifact. The CI runs exposed (and this repo now fixes):
 - missing `libncurses5`/`libtinfo5` on ubuntu-latest for `llvm-rs-cc` —
   FIXED by the activated workflow (RenderScript compiles again).
 
-Current failure (2026-12-26, run #74): `:app:compileDebugJavaWithJavac`
-fails with `unreported exception IOException` — at compileSdk 36
-`MediaMetadataRetriever.release()` declares `throws IOException`, and
-the two video-thumbnail call sites (`MyApplicationInterface.java:2294`,
-`MainActivity.java:3352`) only caught `RuntimeException`. This error
-stayed hidden for days behind the RenderScript failure that always
-preceded it.
-
-**Fix verified locally**: with the two-line multi-catch
-(`catch(IOException | RuntimeException ex)`) applied,
-`:app:assembleDebug` passes end-to-end on JDK 17 / AGP 8.13.0 /
-Gradle 8.14.9 *including the RenderScript compile* — the first fully
-green build since Phase 1. The fix is staged as
-`_docs/patches/0001-fix-retriever-release-ioexception.patch`; apply it
-by activating `_docs/workflows/apply-patches.yml` (one manual copy —
-after that every future patch applies automatically), or manually per
-the three paths documented in `_docs/workflows/README.md`.
+**RESOLVED — CI is green (2026-12-26, ~05:00 UTC)**: the last compile
+blocker had been `unreported exception IOException` from
+`MediaMetadataRetriever.release()` (declares `throws IOException` at
+compileSdk 36; the two video-thumbnail call sites at
+`MyApplicationInterface.java:2294` and `MainActivity.java:3352` only
+caught `RuntimeException` — hidden for days behind the RenderScript
+failure that always preceded it). The two-line multi-catch fix was
+staged as `_docs/patches/0001-fix-retriever-release-ioexception.patch`
+and applied automatically by the activated `apply-patches.yml` workflow
+(github-actions[bot], commit `2f856b9a`, exactly +2/−2 lines; the
+already-applied patch 0002 was skipped by the per-patch gate). One
+non-bot push later (`ff5e834b`), the `Android build` runs are **GREEN**
+on JDK 17 / AGP 8.13.0 / Gradle 8.14.9 *including the RenderScript
+compile* — the first fully green CI build since Phase 1; the debug APK
+uploads as the `ProjectCamera-debug-apk` artifact. The operational
+GITHUB_TOKEN no-trigger rule (bot pushes do not start other workflows —
+one small non-bot push runs CI on the fixed head) is documented in
+`_docs/workflows/README.md` and `_docs/patches/README.md`.
 
 ## Roadmap (Phase 4+)
 
@@ -390,10 +397,11 @@ the three paths documented in `_docs/workflows/README.md`.
 - [x] Workflows: `_docs/workflows/` is the single source of truth per the
       repo rule; android-build.yml + release.yml ACTIVE in
       `.github/workflows/` since 2026-12-26 02:46 (mirrors kept in sync).
-- [ ] Activate the staged `_docs/workflows/apply-patches.yml` (one manual
-      copy) so the staged CI fix
-      `_docs/patches/0001-fix-retriever-release-ioexception.patch`
-      applies automatically and CI goes green.
+- [x] Activate `_docs/workflows/apply-patches.yml` (synced 2026-12-26
+      04:37 UTC; first run 04:44 UTC applied the staged CI fix
+      `_docs/patches/0001-fix-retriever-release-ioexception.patch` as
+      commit `2f856b9a`); CI green on `ff5e834b` (~05:00 UTC) — first
+      green build since Phase 1.
 - [ ] Migrate the RenderScript HDR / noise-reduction / panorama pipeline
       (deprecated since API 31) to `RenderEffect` / custom GPU shaders —
       this also removes the `llvm-rs-cc`/libncurses5 CI dependency.
