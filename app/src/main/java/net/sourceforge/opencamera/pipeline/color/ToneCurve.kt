@@ -52,7 +52,13 @@ class ToneCurve(points: List<ControlPoint>) {
         }
         val width = xs[hi] - xs[lo]
         val t = if (width <= 0f) 0f else (cx - xs[lo]) / width
-        return hermite(t, ys[lo], ys[hi], tangents[lo], tangents[hi]).coerceIn(0f, 1f)
+        // The tangents are stored as dy/dx, but the unit-width Hermite basis
+        // below expects dy/dt - both endpoint tangents must be scaled by the
+        // segment width. Missing this factor amplified the tangent terms on
+        // narrow segments and made the curve dip hard inside them (caught by
+        // the Phase 6e monotonicity sweep: the punch S-curve sagged from
+        // y=0.081 back down to y=0.034 inside its first quarter).
+        return hermite(t, ys[lo], ys[hi], tangents[lo] * width, tangents[hi] * width).coerceIn(0f, 1f)
     }
 
     /** Builds a lookup table for fast per-pixel application. */

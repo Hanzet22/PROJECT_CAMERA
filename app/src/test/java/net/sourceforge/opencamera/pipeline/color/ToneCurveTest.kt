@@ -51,7 +51,7 @@ class ToneCurveTest {
     }
 
     @Test
-    fun `inputs outside 0..1 are clamped`() {
+    fun `inputs outside the unit range are clamped`() {
         val curve = ToneCurve(listOf(ToneCurve.ControlPoint(0f, 0.1f), ToneCurve.ControlPoint(1f, 0.9f)))
         assertEquals(0.1f, curve.evaluate(-0.5f), 1e-4f)
         assertEquals(0.9f, curve.evaluate(1.5f), 1e-4f)
