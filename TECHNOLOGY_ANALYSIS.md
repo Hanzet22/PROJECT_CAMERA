@@ -199,7 +199,7 @@ Semua di `app/src/main/java/net/sourceforge/opencamera/live/` + resources:
 | Studio | `LiveIntelligenceActivity.kt` + `activity_live.xml` | Preview + overlay peaking + histogram + readout metering + label scene + kartu advisor + toggle peaking + pause/resume |
 | Wiring | Manifest (`LIVE_INTELLIGENCE` action), shortcuts.xml (`pc_shortcut_live`), `pc_live_*` strings, `build.gradle` (LiteRT 2.5.0) | Semua entry point + resource |
 
-**Status build:** kode mengikuti pola Phase 2–4 yang sudah terbukti ter-compile di CI (tema, CameraX, executor pattern); verifikasi penuh menunggu workflow `_docs/workflows/android-build.yml` diaktifkan (satu langkah manual — `README.md` di folder itu).
+**Status build:** **terverifikasi hijau penuh** — dengan fix `MediaMetadataRetriever.release()` (staged di `_docs/patches/0001-fix-retriever-release-ioexception.patch`), `:app:assembleDebug` lulus end-to-end secara lokal (JDK 17, AGP 8.13.0, Gradle 8.14.9, kompilasi RenderScript termasuk): build lolos pertama sejak Phase 1. Di CI, fix menunggu aktivasi `_docs/workflows/apply-patches.yml` (satu langkah manual — `README.md` di folder itu).
 
 ---
 
@@ -219,7 +219,7 @@ Agar siapa pun bisa drop-in model tanpa menyentuh kode:
 
 | # | Item | Teknologi | Ruang lingkup | Kriteria selesai | Risiko |
 |---|---|---|---|---|---|
-| 1 | **Aktivasi workflow** (blokir pertama) | GitHub Actions | Salin `_docs/workflows/*.yml` → `.github/workflows/` (README panduan) | CI hijau di push berikutnya | Rendah — YAML sudah final |
+| 1 | **Aktivasi workflow** (blokir pertama) | GitHub Actions | android-build.yml + release.yml sudah AKTIF (26 Des 02:46); tersisa: salin `apply-patches.yml` → `.github/workflows/` agar patch 0001 (fix CI, sudah diverifikasi lokal) ter-apply otomatis | CI hijau di push berikutnya | Rendah — fix sudah diverifikasi lokal |
 | 2 | **Model scene reference** | LiteRT | Export MobileNet int8 → `pc_scene_224.tflite` + labels + `_docs/SCENE-MODEL-EXPORT.md` | Model terbuka di studio, top-3 akurat di 10 scene uji | Sedang — konversi int8 |
 | 3 | **Multi-frame burst capture (HDR+ style)** | Camera2 burst + align di Kotlin | 3–7 frame exposure bracket → align (phase correlation grid) → merge weighted | Merge mengalahkan single-frame di uji highlight/shadow | Tinggi — align itu inti LMC/AGC; mulai dari grid coarse |
 | 4 | **Migrasi RenderScript → GPU** | RenderEffect / OpenGL ES | Port `src/main/rs` (HDR/NR/panorama) satu script per PR | Build tanpa `renderScript true`; langkah ncurses dihapus | Tinggi — perubahan perilaku visual; uji A/B |
@@ -233,8 +233,8 @@ Agar siapa pun bisa drop-in model tanpa menyentuh kode:
 
 ## 12. Kesimpulan (v2)
 
-Phase 5 mengeksekusi keputusan teknologi yang sebelumnya masih berupa daftar opsi: **LiteRT 2.5.0 via CompiledModel** kini dipakai nyata di sistem Live Intelligence (metering + peaking + advisor + scene classifier + studio), dengan pola model-opsional yang sama seperti Phase 3/4. Dua runtime on-device kini punya peran bersih: **ONNX Runtime** = rekonstruksi (HG-ESR-NET), **LiteRT** = inteligensi real-time. Langkah lanjutan tercepat: aktivasi workflow yang sudah di-stage, lalu model scene reference.
+Phase 5 mengeksekusi keputusan teknologi yang sebelumnya masih berupa daftar opsi: **LiteRT 2.5.0 via CompiledModel** kini dipakai nyata di sistem Live Intelligence (metering + peaking + advisor + scene classifier + studio), dengan pola model-opsional yang sama seperti Phase 3/4. Dua runtime on-device kini punya peran bersih: **ONNX Runtime** = rekonstruksi (HG-ESR-NET), **LiteRT** = inteligensi real-time. Build kini terverifikasi hijau penuh secara lokal (`assembleDebug` lulus termasuk RenderScript — pertama kali sejak Phase 1); di CI, fix sudah di-stage sebagai patch kecil dan menunggu satu aktivasi `apply-patches.yml`. Langkah lanjutan tercepat: aktivasi itu, lalu model scene reference.
 
 ---
 
-*Dokumen ini dihasilkan dari analisis teknologi LMC 8.4, AGC, CameraX, Photon Camera, RealCamMI, dan best practices Android Camera (Desember 2026). v2 menambahkan keputusan teknologi dikomit + peta implementasi lanjutan.*
+*Dokumen ini dihasilkan dari analisis teknologi LMC 8.4, AGC, CameraX, Photon Camera, RealCamMI, dan best practices Android Camera (Desember 2026). v2 menambahkan keputusan teknologi dikomit + peta implementasi lanjutan; pembaruan 26 Des menambahkan verifikasi build hijau penuh (lokal) + kanal patch-as-payload (`_docs/patches/`).*

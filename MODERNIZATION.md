@@ -304,24 +304,38 @@ map live in `TECHNOLOGY_ANALYSIS.md` (v2).
 - Entry points: launcher shortcut **Live intelligence**, or the intent
   action `com.hanzet22.projectcamera.action.LIVE_INTELLIGENCE`.
 
-## Workflows staging (`_docs/workflows/`)
+## Workflows (`_docs/workflows/`) — repo rule: workflow files live in `_docs/`
 
-The GitHub App pushing this repo cannot write `.github/workflows/`
-(PUT 403: "refusing to allow a GitHub App to create or update
-workflow" — no `workflows` permission). Final workflow files are now
-**staged in `_docs/workflows/`** and activated with one manual copy:
+Workflow files live in `_docs/workflows/` (owner mandate — the standard
+`.github/workflows/` directory is never *authored* from the integration
+tooling). History: the `workflows` permission was briefly available and
+android-build.yml + release.yml were activated on 2026-12-26 02:46; it
+has since been revoked again (PUT 403 "Resource not accessible by
+integration"), so the staging convention is fully back in force:
 
-- `_docs/workflows/android-build.yml` — the CI workflow **including the
-  libncurses5/libtinfo5 install step** that un-reds CI (pending since
-  2026-12-25; the exact YAML previously posted in PR #1);
-- `_docs/workflows/release.yml` — NEW: tag-driven release builds
-  (assembleDebug + assembleRelease → artifact + GitHub Release via
-  softprops/action-gh-release@v2, publish gated to tag refs);
-- `_docs/workflows/README.md` — activation guide (web editor / local
-  git / grant Workflows permission) and the technical background.
+- `_docs/workflows/android-build.yml` — mirror of the ACTIVE CI workflow
+  (including the libncurses5/libtinfo5 install step that fixed
+  `:app:compileDebugRenderscript` on ubuntu-latest);
+- `_docs/workflows/release.yml` — mirror of the ACTIVE tag-driven
+  release workflow (assembleDebug + assembleRelease → artifacts →
+  GitHub Release via softprops/action-gh-release@v2);
+- `_docs/workflows/apply-patches.yml` — NEW, staged & pending
+  activation: the patch-as-payload applier (see below);
+- `_docs/workflows/README.md` — status table + activation guide.
 
 Going forward: workflow edits land here first; this folder is the
 source of truth.
+
+### Patch-as-payload channel (`_docs/patches/`)
+
+The GitHub contents API takes whole files, and the legacy Open Camera
+sources are 150–270 KB each — too large to push file-by-file from the
+integration tooling. Changes that big are staged as small git patches
+(1–3 KB) under `_docs/patches/` and applied by the staged
+`apply-patches.yml` once it is activated (it commits as
+github-actions[bot] and never re-triggers itself). Applied patches stay
+in the folder as documentation of every change that came through this
+channel.
 
 ## Building
 
@@ -343,13 +357,28 @@ build artifact. The CI runs exposed (and this repo now fixes):
   AGP 8.13 (pinned to 1.18.0);
 - the missing `buildFeatures.renderScript true` (ScriptC_* classes were
   not generated, 132 javac errors);
-- `MediaMetadataRetriever.release()` now declares `IOException` at
-  compileSdk 36 (caught in `MyApplicationInterface`);
 - the Phase 3 wiring gap described above (missing ONNX dependency +
   missing `pc_recon_*` resources);
 - missing `libncurses5`/`libtinfo5` on ubuntu-latest for `llvm-rs-cc` —
-  the fixed workflow is **staged in `_docs/workflows/android-build.yml`**;
-  activate it per `_docs/workflows/README.md` to go green.
+  FIXED by the activated workflow (RenderScript compiles again).
+
+Current failure (2026-12-26, run #74): `:app:compileDebugJavaWithJavac`
+fails with `unreported exception IOException` — at compileSdk 36
+`MediaMetadataRetriever.release()` declares `throws IOException`, and
+the two video-thumbnail call sites (`MyApplicationInterface.java:2294`,
+`MainActivity.java:3352`) only caught `RuntimeException`. This error
+stayed hidden for days behind the RenderScript failure that always
+preceded it.
+
+**Fix verified locally**: with the two-line multi-catch
+(`catch(IOException | RuntimeException ex)`) applied,
+`:app:assembleDebug` passes end-to-end on JDK 17 / AGP 8.13.0 /
+Gradle 8.14.9 *including the RenderScript compile* — the first fully
+green build since Phase 1. The fix is staged as
+`_docs/patches/0001-fix-retriever-release-ioexception.patch`; apply it
+by activating `_docs/workflows/apply-patches.yml` (one manual copy —
+after that every future patch applies automatically), or manually per
+the three paths documented in `_docs/workflows/README.md`.
 
 ## Roadmap (Phase 4+)
 
@@ -358,9 +387,13 @@ build artifact. The CI runs exposed (and this repo now fixes):
 - [x] Phase 5: Live intelligence — LiteRT 2.5.0 (CompiledModel API)
       scene classifier + LiveMeter/FocusPeaking/CaptureAdvisor engines +
       live studio screen (`net.sourceforge.opencamera.live`).
-- [x] Workflow staging: `_docs/workflows/` (CI fix + release workflow +
-      activation guide); pending: the one manual copy to
-      `.github/workflows/`.
+- [x] Workflows: `_docs/workflows/` is the single source of truth per the
+      repo rule; android-build.yml + release.yml ACTIVE in
+      `.github/workflows/` since 2026-12-26 02:46 (mirrors kept in sync).
+- [ ] Activate the staged `_docs/workflows/apply-patches.yml` (one manual
+      copy) so the staged CI fix
+      `_docs/patches/0001-fix-retriever-release-ioexception.patch`
+      applies automatically and CI goes green.
 - [ ] Migrate the RenderScript HDR / noise-reduction / panorama pipeline
       (deprecated since API 31) to `RenderEffect` / custom GPU shaders —
       this also removes the `llvm-rs-cc`/libncurses5 CI dependency.
