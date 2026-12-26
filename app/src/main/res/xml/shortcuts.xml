@@ -63,4 +63,14 @@
             android:targetPackage="com.hanzet22.projectcamera"
             android:targetClass="net.sourceforge.opencamera.live.LiveIntelligenceActivity" />
     </shortcut>
+    <shortcut
+        android:shortcutId="pc_shortcut_pipeline"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/pc_shortcut_pipeline">
+        <intent
+            android:action="com.hanzet22.projectcamera.action.PIPELINE_STUDIO"
+            android:targetPackage="com.hanzet22.projectcamera"
+            android:targetClass="net.sourceforge.opencamera.pipeline.PipelineStudioActivity" />
+    </shortcut>
 </shortcuts>

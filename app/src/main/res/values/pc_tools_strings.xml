@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PROJECT_CAMERA Phase 1/2/3/4/5: strings for the new tools (QR scanner,
-     sensor inspector, reconstruction studio, GCam studio, live intelligence)
-     and their entry points. All names are prefixed with pc_ to avoid
-     clashing with the upstream Open Camera strings.xml. -->
+<!-- PROJECT_CAMERA Phase 1/2/3/4/5/6: strings for the new tools (QR scanner,
+     sensor inspector, reconstruction studio, GCam studio, live intelligence,
+     pipeline studio) and their entry points. All names are prefixed with
+     pc_ to avoid clashing with the upstream Open Camera strings.xml. -->
 <resources>
     <!-- Entry points -->
     <string name="pc_shortcut_scan_code">Scan QR / barcode</string>
@@ -10,6 +10,7 @@
     <string name="pc_shortcut_reconstruction">Reconstruction studio</string>
     <string name="pc_shortcut_gcam">GCam studio</string>
     <string name="pc_shortcut_live">Live intelligence</string>
+    <string name="pc_shortcut_pipeline">Pipeline studio</string>
     <string name="pc_tile_scan_code">Scan code</string>
 
     <!-- QR / barcode scanner -->
@@ -131,4 +132,40 @@
     <string name="pc_live_advice_motion">Motion energy %1$s — hold steady and raise shutter speed</string>
     <string name="pc_live_advice_flicker">Luma oscillation detected — lock shutter to 1/50 s or 1/100 s</string>
     <string name="pc_live_advice_scene">Scene insight: %1$s (%2$s confidence)</string>
+
+    <!-- Pipeline studio (Phase 6): post-capture processing stack -->
+    <string name="pc_pipe_title">Pipeline studio</string>
+    <string name="pc_pipe_status_fmt">Profiles: %1$d · LUTs: %2$d · active jobs: %3$d</string>
+    <string name="pc_pipe_profile_label">Profiles (versioned .pcprofile documents)</string>
+    <string name="pc_pipe_import_profile">Import profile JSON</string>
+    <string name="pc_pipe_import_lut">Import LUT (.cube)</string>
+    <string name="pc_pipe_pick_input">Pick image to process</string>
+    <string name="pc_pipe_enqueue">Queue color grade</string>
+    <string name="pc_pipe_cancel_active">Cancel active job</string>
+    <string name="pc_pipe_clear_finished">Clear finished jobs</string>
+    <string name="pc_pipe_export_profile">Export active profile JSON</string>
+    <string name="pc_pipe_jobs_label">Post-capture job queue</string>
+    <string name="pc_pipe_jobs_empty">No jobs queued yet</string>
+    <string name="pc_pipe_job_line">%1$s · %2$s · %3$s</string>
+    <string name="pc_pipe_state_queued">waiting</string>
+    <string name="pc_pipe_state_running">%1$d%% · %2$s</string>
+    <string name="pc_pipe_state_cancelled">cancelled by user</string>
+    <string name="pc_pipe_records_label">Latest provenance record</string>
+    <string name="pc_pipe_records_empty">No provenance records yet</string>
+    <string name="pc_pipe_record_line">job %1$s · %2$s · %3$d ms · out %4$s</string>
+    <string name="pc_pipe_profile_detail_fmt">%1$s · schema v%2$d · curve %3$d pt · gamma %4$s · LUT %5$s · sat %6$s</string>
+    <string name="pc_pipe_profile_scope_fmt">%1$s — %2$d per-lens override(s): %3$s</string>
+    <string name="pc_pipe_scope_global">Global stage</string>
+    <string name="pc_pipe_scope_lens">Lens %1$s</string>
+    <string name="pc_pipe_scope_inherited">inherits the global stage</string>
+    <string name="pc_pipe_scope_overridden">override active for this lens</string>
+    <string name="pc_pipe_imported">Imported %1$s</string>
+    <string name="pc_pipe_import_failed">Import failed: %1$s</string>
+    <string name="pc_pipe_exported">Profile exported to %1$s</string>
+    <string name="pc_pipe_lut_saved">LUT saved: %1$s</string>
+    <string name="pc_pipe_invalid_cube">Not a valid .cube file: %1$s</string>
+    <string name="pc_pipe_queued">Queued job %1$s</string>
+    <string name="pc_pipe_no_profile">Select a profile first</string>
+    <string name="pc_pipe_no_input">Pick an image first</string>
+    <string name="pc_pipe_error">Pipeline error: %1$s</string>
 </resources>
