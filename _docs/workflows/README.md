@@ -1,71 +1,103 @@
-# Workflows PROJECT_CAMERA — folder staging di `_docs/workflows/`
+# Workflows PROJECT_CAMERA — folder sumber kebenaran di `_docs/workflows/`
 
-Folder ini adalah **rumah resmi** file workflow versi final (siap pakai)
-untuk repo ini, sesuai konvensi baru: *file workflow ditaruh di `_docs`*.
+Folder ini adalah **rumah resmi** semua file workflow repo ini, sesuai
+aturan yang ditetapkan pemilik repo: *file workflow ditaruh di `_docs`,
+bukan di `.github/workflows/`*.
 
-## Kenapa di `_docs/workflows/`, bukan langsung `.github/workflows/`?
+## Status saat ini (26 Desember 2026)
 
-Integrasi GitHub (GitHub App) yang mendorong perubahan ke repo ini **tidak
-memiliki izin `workflows`**. Setiap percobaan menulis
-`.github/workflows/*.yml` lewat API ditolak:
+| File | Fungsi | Status |
+| --- | --- | --- |
+| `android-build.yml` | Build debug APK di setiap push/PR (ubuntu-latest, Temurin JDK 17, cache Gradle) + **install `libncurses5`/`libtinfo5`** untuk compiler RenderScript | **Aktif** — salinan berjalan di `.github/workflows/android-build.yml`; file di sini = salinan identik (source of truth) |
+| `release.yml` | Build debug+release APK saat tag `v*` di-push, upload artifact, publish **GitHub Release** | **Aktif** — salinan berjalan di `.github/workflows/release.yml`; file di sini = salinan identik (source of truth) |
+| `apply-patches.yml` | **Baru.** Menerapkan patch yang di-stage di `_docs/patches/*.patch` ke branch, lalu commit otomatis (payload patch, untuk perubahan besar yang tidak mungkin dikirim file-per-file lewat API) | **Staging — belum aktif.** Salin ke `.github/workflows/apply-patches.yml` untuk mengaktifkan |
 
-> PUT 403 — *"refusing to allow a GitHub App to create or update workflow"*
+Aktivasi historis: pada 26 Des 2026 (02:46) `android-build.yml` dan
+`release.yml` sempat diaktifkan ke `.github/workflows/` saat izin
+`workflows` masih tersedia. Izin tersebut kini **dicabut kembali** —
+setiap penulisan `.github/workflows/*.yml` lewat API ditolak:
 
-Karena itu, teks workflow final dirakit di sini (sudah termasuk perbaikan
-yang menggantung), dan aktivasi ke `.github/workflows/` dilakukan **sekali
-secara manual** oleh pemilik repo. Setelah aktif, file di sini tetap jadi
-*sumber kebenaran*: update workflow berikutnya diedit di sini dulu, lalu
-disalin ulang ke `.github/workflows/`.
+> PUT 403 — *Resource not accessible by integration*
 
-## Cara mengaktifkan (pilih salah satu)
+Karena itu konvensi berlaku kembali penuh: **edit workflow di sini dulu**,
+aktivasi ke `.github/workflows/` dilakukan manual oleh pemilik repo.
 
-### Opsi 1 — Web editor GitHub (paling cepat)
+## CI saat ini: MERAH — fix sudah di-stage, tinggal diaktifkan
 
-1. Buka file di folder ini, klik tombol **Raw**, salin seluruh isinya.
-2. Di root repo, tekan titik (`.`) atau buka *Add file → Create new file*,
-   ketik path `.github/workflows/<nama-file>.yml`, tempel isinya.
-3. Commit langsung ke `dev/modernize` (atau lewat branch + PR).
+CI (`Android build`) masih gagal di `:app:compileDebugJavaWithJavac`
+ dengan error:
 
-### Opsi 2 — Git lokal
+```
+MyApplicationInterface.java:2294: error: unreported exception IOException;
+must be caught or declared to be thrown
+                    retriever.release();
+```
+
+Penyebab: pada compileSdk 36, `MediaMetadataRetriever.release()`
+mendeklarasikan `throws IOException`, sedangkan kedua pemanggil
+(video-thumbnail) hanya menangkap `RuntimeException`. Error ini terselubung
+selama ini karena CI selalu mati lebih dulu di
+`:app:compileDebugRenderscript` (langkah ncurses baru berfungsi 26 Des).
+
+**Fix sudah diverifikasi lokal**: `:app:assembleDebug` hijau penuh
+(JDK 17, AGP 8.13.0, Gradle 8.14.9, kompilasi RenderScript termasuk) —
+build lolos pertama sejak Phase 1.
+
+Fix dikirim sebagai patch kecil (2 baris) di:
+
+```
+_docs/patches/0001-fix-retriever-release-ioexception.patch
+```
+
+## Cara menerapkan fix + mengaktifkan `apply-patches.yml` (pilih satu)
+
+### Opsi 1 — Aktifkan workflow apply-patches (direkomendasikan; sekali, otomatis selanjutnya)
+
+1. Buka `apply-patches.yml` di folder ini, klik **Raw**, salin seluruh
+   isinya.
+2. Di root repo: *Add file → Create new file*, ketik path
+   `.github/workflows/apply-patches.yml`, tempel, commit ke
+   `dev/modernize`.
+3. Workflow ini berjalan otomatis pada setiap push yang menyentuh
+   `_docs/patches/**`: patch `0001` langsung diaplikasikan, di-commit
+   sebagai `github-actions[bot]`, dan CI build berikutnya hijau.
+   Semua patch besar berikutnya (update MODERNIZATION.md,
+   TECHNOLOGY_ANALYSIS.md, dst.) ikut otomatis.
+
+### Opsi 2 — Git lokal (tanpa workflow)
 
 ```bash
 git checkout dev/modernize && git pull
-mkdir -p .github/workflows
-cp _docs/workflows/android-build.yml .github/workflows/android-build.yml
-cp _docs/workflows/release.yml      .github/workflows/release.yml
-git add .github/workflows
-git commit -m "CI: apply staged workflows from _docs/workflows"
+git apply _docs/patches/0001-fix-retriever-release-ioexception.patch
+git add -A && git commit -m "Fix CI: MediaMetadataRetriever.release() IOException handling"
 git push
 ```
 
-### Opsi 3 — Beri izin `workflows: write`
+### Opsi 3 — Edit manual di web (paling cepat untuk fix ini saja)
 
-Buka *Settings → GitHub Apps* (atau konfigurasi App/integrasi yang dipakai),
-tambahkan izin **Workflows: read and write** untuk repo ini. Setelah itu
-pembaruan `.github/workflows/` bisa dilakukan otomatis lagi.
+Ubah 2 baris berikut:
 
-## Daftar file
-
-| File | Fungsi | Status saat ini |
-| --- | --- | --- |
-| `android-build.yml` | Build debug APK di setiap push/PR (ubuntu-latest, Temurin JDK 17, cache Gradle) + **install `libncurses5`/`libtinfo5`** | **Harus disalin** menimpa `.github/workflows/android-build.yml` — versi aktif sekarang *tidak* punya langkah install ncurses, sehingga CI mati di `:app:compileDebugRenderscript` (~50 detik) dan menyembunyikan semua error di bawahnya |
-| `release.yml` | Baru: build debug+release APK saat tag `v*` di-push, upload artifact, publish **GitHub Release** (`softprops/action-gh-release@v2`) | Belum ada di `.github/workflows/` — opsional, aktifkan bila ingin rilis otomatis |
+- `app/src/main/java/net/sourceforge/opencamera/MyApplicationInterface.java`
+  baris 2296: `catch(RuntimeException ex)` →
+  `catch(IOException | RuntimeException ex)`
+- `app/src/main/java/net/sourceforge/opencamera/MainActivity.java`
+  baris 3354: `catch(RuntimeException ex)` →
+  `catch(IOException | RuntimeException ex)`
 
 ## Catatan penting
 
-- **Alasan teknis langkah ncurses**: build-tools 35 `llvm-rs-cc` (compiler
-  RenderScript untuk pipeline HDR/NR/panorama lama di `src/main/rs`) melakukan
-  *link transitif* ke `libncurses.so.5` / `libtinfo.so.5` lewat
-  `libLLVM_android.so`; `ubuntu-latest` tidak lagi menyertakan keduanya, dan
-  AGP tidak meneruskan `LD_LIBRARY_PATH`. Langkah install di workflow memasang
-  via apt, atau mengekstrak `.deb` jammy ke `/usr/lib` + `ldconfig` sebagai
-  fallback — idempoten (cek `ldconfig -p` dulu).
-- **APK release masih unsigned** (belum ada signing config — item roadmap
-  "release automation"). Workflow menamai hasilnya
+- **Langkah ncurses** (di kedua workflow build): build-tools 35
+  `llvm-rs-cc` melakukan *link transitif* ke `libncurses.so.5` /
+  `libtinfo.so.5` lewat `libLLVM_android.so`; `ubuntu-latest` tidak lagi
+  menyertakan keduanya. Langkah install via apt, atau ekstrak `.deb`
+  jammy + `ldconfig` sebagai fallback — idempoten.
+- **APK release masih unsigned** (belum ada signing config — item
+  roadmap). Workflow menamai hasilnya
   `ProjectCamera-release-unsigned.apk` secara eksplisit.
-- Jika suatu saat pipeline RenderScript dimigrasi ke GPU (roadmap Phase
-  RenderScript→RenderEffect/GPU), langkah ncurses bisa dihapus dari kedua
-  workflow sekaligus.
+- **Patch besar = payload kecil.** API GitHub contents menuntut isi file
+  utuh; sumber Open Camera 150-270 KB per file. Karena itu perubahan
+  besar dikirim sebagai patch di `_docs/patches/` (tiap patch ~1-3 KB)
+  dan diaplikasikan oleh `apply-patches.yml` — inilah alasan workflow
+  utilitas itu ada.
 - Perubahan file `.yml` di sini **tidak memicu** Actions (GitHub hanya
-  membaca `.github/workflows/`), jadi staging ini aman diedit bebas; justru
-  setelah disalin ke `.github/workflows/`, setiap push akan menjalankan CI.
+  membaca `.github/workflows/`), jadi staging aman diedit bebas.
