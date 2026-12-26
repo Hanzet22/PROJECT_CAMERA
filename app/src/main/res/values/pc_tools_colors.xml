@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PROJECT_CAMERA Phase 2: color palette for the new tool activities
+     (dark "studio" theme shared by scanner + sensor inspector). -->
+<resources>
+    <color name="pc_tools_bg">#FF0E0E12</color>
+    <color name="pc_tools_surface">#FF1A1A22</color>
+    <color name="pc_tools_accent">#FF7C4DFF</color>
+    <color name="pc_tools_text_primary">#FFF2F2F6</color>
+    <color name="pc_tools_text_secondary">#FF9A9AA4</color>
+</resources>

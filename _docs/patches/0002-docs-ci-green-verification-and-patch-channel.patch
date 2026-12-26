@@ -1,0 +1,142 @@
+diff --git a/MODERNIZATION.md b/MODERNIZATION.md
+index 81032d2..84e5052 100644
+--- a/MODERNIZATION.md
++++ b/MODERNIZATION.md
+@@ -304,25 +304,39 @@ map live in `TECHNOLOGY_ANALYSIS.md` (v2).
+ - Entry points: launcher shortcut **Live intelligence**, or the intent
+   action `com.hanzet22.projectcamera.action.LIVE_INTELLIGENCE`.
+ 
+-## Workflows staging (`_docs/workflows/`)
+-
+-The GitHub App pushing this repo cannot write `.github/workflows/`
+-(PUT 403: "refusing to allow a GitHub App to create or update
+-workflow" — no `workflows` permission). Final workflow files are now
+-**staged in `_docs/workflows/`** and activated with one manual copy:
+-
+-- `_docs/workflows/android-build.yml` — the CI workflow **including the
+-  libncurses5/libtinfo5 install step** that un-reds CI (pending since
+-  2026-12-25; the exact YAML previously posted in PR #1);
+-- `_docs/workflows/release.yml` — NEW: tag-driven release builds
+-  (assembleDebug + assembleRelease → artifact + GitHub Release via
+-  softprops/action-gh-release@v2, publish gated to tag refs);
+-- `_docs/workflows/README.md` — activation guide (web editor / local
+-  git / grant Workflows permission) and the technical background.
++## Workflows (`_docs/workflows/`) — repo rule: workflow files live in `_docs/`
++
++Workflow files live in `_docs/workflows/` (owner mandate — the standard
++`.github/workflows/` directory is never *authored* from the integration
++tooling). History: the `workflows` permission was briefly available and
++android-build.yml + release.yml were activated on 2026-12-26 02:46; it
++has since been revoked again (PUT 403 "Resource not accessible by
++integration"), so the staging convention is fully back in force:
++
++- `_docs/workflows/android-build.yml` — mirror of the ACTIVE CI workflow
++  (including the libncurses5/libtinfo5 install step that fixed
++  `:app:compileDebugRenderscript` on ubuntu-latest);
++- `_docs/workflows/release.yml` — mirror of the ACTIVE tag-driven
++  release workflow (assembleDebug + assembleRelease → artifacts →
++  GitHub Release via softprops/action-gh-release@v2);
++- `_docs/workflows/apply-patches.yml` — NEW, staged & pending
++  activation: the patch-as-payload applier (see below);
++- `_docs/workflows/README.md` — status table + activation guide.
+ 
+ Going forward: workflow edits land here first; this folder is the
+ source of truth.
+ 
++### Patch-as-payload channel (`_docs/patches/`)
++
++The GitHub contents API takes whole files, and the legacy Open Camera
++sources are 150–270 KB each — too large to push file-by-file from the
++integration tooling. Changes that big are staged as small git patches
++(1–3 KB) under `_docs/patches/` and applied by the staged
++`apply-patches.yml` once it is activated (it commits as
++github-actions[bot] and never re-triggers itself). Applied patches stay
++in the folder as documentation of every change that came through this
++channel.
++
+ ## Building
+ 
+ ```
+@@ -343,13 +357,28 @@ build artifact. The CI runs exposed (and this repo now fixes):
+   AGP 8.13 (pinned to 1.18.0);
+ - the missing `buildFeatures.renderScript true` (ScriptC_* classes were
+   not generated, 132 javac errors);
+-- `MediaMetadataRetriever.release()` now declares `IOException` at
+-  compileSdk 36 (caught in `MyApplicationInterface`);
+ - the Phase 3 wiring gap described above (missing ONNX dependency +
+   missing `pc_recon_*` resources);
+ - missing `libncurses5`/`libtinfo5` on ubuntu-latest for `llvm-rs-cc` —
+-  the fixed workflow is **staged in `_docs/workflows/android-build.yml`**;
+-  activate it per `_docs/workflows/README.md` to go green.
++  FIXED by the activated workflow (RenderScript compiles again).
++
++Current failure (2026-12-26, run #74): `:app:compileDebugJavaWithJavac`
++fails with `unreported exception IOException` — at compileSdk 36
++`MediaMetadataRetriever.release()` declares `throws IOException`, and
++the two video-thumbnail call sites (`MyApplicationInterface.java:2294`,
++`MainActivity.java:3352`) only caught `RuntimeException`. This error
++stayed hidden for days behind the RenderScript failure that always
++preceded it.
++
++**Fix verified locally**: with the two-line multi-catch
++(`catch(IOException | RuntimeException ex)`) applied,
++`:app:assembleDebug` passes end-to-end on JDK 17 / AGP 8.13.0 /
++Gradle 8.14.9 *including the RenderScript compile* — the first fully
++green build since Phase 1. The fix is staged as
++`_docs/patches/0001-fix-retriever-release-ioexception.patch`; apply it
++by activating `_docs/workflows/apply-patches.yml` (one manual copy —
++after that every future patch applies automatically), or manually per
++the three paths documented in `_docs/workflows/README.md`.
+ 
+ ## Roadmap (Phase 4+)
+ 
+@@ -358,9 +387,13 @@ build artifact. The CI runs exposed (and this repo now fixes):
+ - [x] Phase 5: Live intelligence — LiteRT 2.5.0 (CompiledModel API)
+       scene classifier + LiveMeter/FocusPeaking/CaptureAdvisor engines +
+       live studio screen (`net.sourceforge.opencamera.live`).
+-- [x] Workflow staging: `_docs/workflows/` (CI fix + release workflow +
+-      activation guide); pending: the one manual copy to
+-      `.github/workflows/`.
++- [x] Workflows: `_docs/workflows/` is the single source of truth per the
++      repo rule; android-build.yml + release.yml ACTIVE in
++      `.github/workflows/` since 2026-12-26 02:46 (mirrors kept in sync).
++- [ ] Activate the staged `_docs/workflows/apply-patches.yml` (one manual
++      copy) so the staged CI fix
++      `_docs/patches/0001-fix-retriever-release-ioexception.patch`
++      applies automatically and CI goes green.
+ - [ ] Migrate the RenderScript HDR / noise-reduction / panorama pipeline
+       (deprecated since API 31) to `RenderEffect` / custom GPU shaders —
+       this also removes the `llvm-rs-cc`/libncurses5 CI dependency.
+diff --git a/TECHNOLOGY_ANALYSIS.md b/TECHNOLOGY_ANALYSIS.md
+index 8d6ed0e..6ec7967 100644
+--- a/TECHNOLOGY_ANALYSIS.md
++++ b/TECHNOLOGY_ANALYSIS.md
+@@ -199,7 +199,7 @@ Semua di `app/src/main/java/net/sourceforge/opencamera/live/` + resources:
+ | Studio | `LiveIntelligenceActivity.kt` + `activity_live.xml` | Preview + overlay peaking + histogram + readout metering + label scene + kartu advisor + toggle peaking + pause/resume |
+ | Wiring | Manifest (`LIVE_INTELLIGENCE` action), shortcuts.xml (`pc_shortcut_live`), `pc_live_*` strings, `build.gradle` (LiteRT 2.5.0) | Semua entry point + resource |
+ 
+-**Status build:** kode mengikuti pola Phase 2–4 yang sudah terbukti ter-compile di CI (tema, CameraX, executor pattern); verifikasi penuh menunggu workflow `_docs/workflows/android-build.yml` diaktifkan (satu langkah manual — `README.md` di folder itu).
++**Status build:** **terverifikasi hijau penuh** — dengan fix `MediaMetadataRetriever.release()` (staged di `_docs/patches/0001-fix-retriever-release-ioexception.patch`), `:app:assembleDebug` lulus end-to-end secara lokal (JDK 17, AGP 8.13.0, Gradle 8.14.9, kompilasi RenderScript termasuk): build lolos pertama sejak Phase 1. Di CI, fix menunggu aktivasi `_docs/workflows/apply-patches.yml` (satu langkah manual — `README.md` di folder itu).
+ 
+ ---
+ 
+@@ -219,7 +219,7 @@ Agar siapa pun bisa drop-in model tanpa menyentuh kode:
+ 
+ | # | Item | Teknologi | Ruang lingkup | Kriteria selesai | Risiko |
+ |---|---|---|---|---|---|
+-| 1 | **Aktivasi workflow** (blokir pertama) | GitHub Actions | Salin `_docs/workflows/*.yml` → `.github/workflows/` (README panduan) | CI hijau di push berikutnya | Rendah — YAML sudah final |
++| 1 | **Aktivasi workflow** (blokir pertama) | GitHub Actions | android-build.yml + release.yml sudah AKTIF (26 Des 02:46); tersisa: salin `apply-patches.yml` → `.github/workflows/` agar patch 0001 (fix CI, sudah diverifikasi lokal) ter-apply otomatis | CI hijau di push berikutnya | Rendah — fix sudah diverifikasi lokal |
+ | 2 | **Model scene reference** | LiteRT | Export MobileNet int8 → `pc_scene_224.tflite` + labels + `_docs/SCENE-MODEL-EXPORT.md` | Model terbuka di studio, top-3 akurat di 10 scene uji | Sedang — konversi int8 |
+ | 3 | **Multi-frame burst capture (HDR+ style)** | Camera2 burst + align di Kotlin | 3–7 frame exposure bracket → align (phase correlation grid) → merge weighted | Merge mengalahkan single-frame di uji highlight/shadow | Tinggi — align itu inti LMC/AGC; mulai dari grid coarse |
+ | 4 | **Migrasi RenderScript → GPU** | RenderEffect / OpenGL ES | Port `src/main/rs` (HDR/NR/panorama) satu script per PR | Build tanpa `renderScript true`; langkah ncurses dihapus | Tinggi — perubahan perilaku visual; uji A/B |
+@@ -233,8 +233,8 @@ Agar siapa pun bisa drop-in model tanpa menyentuh kode:
+ 
+ ## 12. Kesimpulan (v2)
+ 
+-Phase 5 mengeksekusi keputusan teknologi yang sebelumnya masih berupa daftar opsi: **LiteRT 2.5.0 via CompiledModel** kini dipakai nyata di sistem Live Intelligence (metering + peaking + advisor + scene classifier + studio), dengan pola model-opsional yang sama seperti Phase 3/4. Dua runtime on-device kini punya peran bersih: **ONNX Runtime** = rekonstruksi (HG-ESR-NET), **LiteRT** = inteligensi real-time. Langkah lanjutan tercepat: aktivasi workflow yang sudah di-stage, lalu model scene reference.
++Phase 5 mengeksekusi keputusan teknologi yang sebelumnya masih berupa daftar opsi: **LiteRT 2.5.0 via CompiledModel** kini dipakai nyata di sistem Live Intelligence (metering + peaking + advisor + scene classifier + studio), dengan pola model-opsional yang sama seperti Phase 3/4. Dua runtime on-device kini punya peran bersih: **ONNX Runtime** = rekonstruksi (HG-ESR-NET), **LiteRT** = inteligensi real-time. Build kini terverifikasi hijau penuh secara lokal (`assembleDebug` lulus termasuk RenderScript — pertama kali sejak Phase 1); di CI, fix sudah di-stage sebagai patch kecil dan menunggu satu aktivasi `apply-patches.yml`. Langkah lanjutan tercepat: aktivasi itu, lalu model scene reference.
+ 
+ ---
+ 
+-*Dokumen ini dihasilkan dari analisis teknologi LMC 8.4, AGC, CameraX, Photon Camera, RealCamMI, dan best practices Android Camera (Desember 2026). v2 menambahkan keputusan teknologi dikomit + peta implementasi lanjutan.*
++*Dokumen ini dihasilkan dari analisis teknologi LMC 8.4, AGC, CameraX, Photon Camera, RealCamMI, dan best practices Android Camera (Desember 2026). v2 menambahkan keputusan teknologi dikomit + peta implementasi lanjutan; pembaruan 26 Des menambahkan verifikasi build hijau penuh (lokal) + kanal patch-as-payload (`_docs/patches/`).*

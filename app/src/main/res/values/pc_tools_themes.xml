@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PROJECT_CAMERA Phase 1: dark Material 3 theme for the new tool
+     activities. Self-contained: the legacy camera UI keeps using AppTheme. -->
+<resources>
+    <style name="Theme.ProjectCamera.Tools" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/pc_tools_bg</item>
+        <item name="android:statusBarColor">@color/pc_tools_bg</item>
+        <item name="android:navigationBarColor">@color/pc_tools_bg</item>
+        <item name="colorPrimary">@color/pc_tools_accent</item>
+        <item name="colorOnPrimary">@android:color/white</item>
+        <item name="android:textColorPrimary">@color/pc_tools_text_primary</item>
+        <item name="android:textColorSecondary">@color/pc_tools_text_secondary</item>
+    </style>
+</resources>

@@ -2293,7 +2293,7 @@ public class MyApplicationInterface extends BasicApplicationInterface {
                 try {
                     retriever.release();
                 }
-                catch(RuntimeException ex) {
+                catch(IOException | RuntimeException ex) {
                     // ignore
                 }
                 try {

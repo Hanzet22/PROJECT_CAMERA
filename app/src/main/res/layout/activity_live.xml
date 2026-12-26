@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PROJECT_CAMERA Phase 5: live intelligence studio screen
+     (LiteRT scene classifier + metering + focus peaking + capture advisor).
+     Camera preview with the peaking overlay on top, live histogram,
+     metering readout, scene readout and the advisor card below, styled
+     with the shared dark Material 3 tools theme. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/pc_tools_bg"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <TextView
+        android:id="@+id/text_model_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/pc_tools_surface"
+        android:padding="10dp"
+        android:text="@string/pc_live_status_opening"
+        android:textColor="@color/pc_tools_text_secondary"
+        android:textSize="13sp" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_weight="1">
+
+        <androidx.camera.view.PreviewView
+            android:id="@+id/preview_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <!-- Focus peaking overlay. The analyzer produces a 256-column grid
+             bitmap of the sensor frame, so alignment with the FILL_CENTER
+             preview is approximate (grid overlay, not pixel-exact). -->
+        <ImageView
+            android:id="@+id/overlay_peaking"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/pc_live_peaking_on"
+            android:scaleType="fitCenter" />
+    </FrameLayout>
+
+    <ImageView
+        android:id="@+id/image_histogram"
+        android:layout_width="match_parent"
+        android:layout_height="96dp"
+        android:layout_marginTop="8dp"
+        android:background="@color/pc_tools_surface"
+        android:contentDescription="@string/pc_live_histogram"
+        android:scaleType="fitCenter" />
+
+    <TextView
+        android:id="@+id/text_metering"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textColor="@color/pc_tools_text_secondary"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/text_scene"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textColor="@color/pc_tools_text_secondary"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/text_advice"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@color/pc_tools_surface"
+        android:padding="10dp"
+        android:textColor="@color/pc_tools_text_primary"
+        android:textSize="13sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btn_peaking"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/pc_live_peaking_on" />
+
+        <Button
+            android:id="@+id/btn_pause"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:text="@string/pc_live_pause" />
+    </LinearLayout>
+</LinearLayout>

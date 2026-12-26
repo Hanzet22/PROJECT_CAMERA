@@ -1,28 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
-    package="net.sourceforge.opencamera"
-    android:versionCode="80"
-    android:versionName="1.48.3"
     android:installLocation="auto"
     tools:ignore="GoogleAppIndexingWarning">
     <!-- ignore GoogleAppIndexingWarning as we don't want to implement that -->
+    <!-- AGP 8: package/versionCode/versionName moved to app/build.gradle
+         (namespace + defaultConfig). -->
 
     <supports-screens android:xlargeScreens="true" android:largeScreens="true" android:normalScreens="true" android:smallScreens="true" android:anyDensity="true"/>
 
     <uses-permission android:name="android.permission.BLUETOOTH" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="28"
-        tools:ignore="ScopedStorage" />
+    <!-- WRITE_EXTERNAL_STORAGE removed: minSdk 29 apps use scoped storage / MediaStore.
+         Modern media permissions (READ_MEDIA_IMAGES etc.) are added in Phase 1. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- VIBRATE is a normal permission; the Phase 2 scanner uses it for
+         haptic feedback when a code is detected. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
     <uses-feature android:name="android.hardware.camera" />
     <uses-feature android:name="android.hardware.microphone" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>
-    
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -32,12 +33,15 @@
         android:largeHeap="true"
         >
         <!-- should not change the android:name, including moving to a subpackage - see http://android-developers.blogspot.co.uk/2011/06/things-that-cannot-change.html -->
+        <!-- Phase 1 fix: android:exported is mandatory for components with
+             intent-filters when targetSdk >= 31 (Android 12+ install check). -->
         <activity
             android:name="net.sourceforge.opencamera.MainActivity"
             android:label="@string/app_name"
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:clearTaskOnLaunch="true"
+            android:exported="true"
             >
             <!-- clearTaskOnLaunch set to true, so if user goes to gallery then returns to home, we return to the camera rather than remaining in gallery if user relaunches Open Camera -->
             <intent-filter>
@@ -90,31 +94,118 @@
             android:exported="false"
             >
         </activity>
+
+        <!-- PROJECT_CAMERA Phase 2a: QR / barcode scanner tool
+             (Kotlin + CameraX + ZXing). Reached via launcher shortcut,
+             quick settings tile, or the SCAN_CODE intent action. -->
+        <activity
+            android:name="net.sourceforge.opencamera.tools.ScannerActivity"
+            android:label="@string/pc_scanner_title"
+            android:theme="@style/Theme.ProjectCamera.Tools"
+            android:screenOrientation="portrait"
+            android:exported="true"
+            >
+            <intent-filter>
+                <action android:name="com.hanzet22.projectcamera.action.SCAN_CODE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- PROJECT_CAMERA Phase 2b: camera sensor inspector
+             (zero-permission Camera2 diagnostics). Reached via launcher
+             shortcut or the SENSOR_INSPECTOR intent action. -->
+        <activity
+            android:name="net.sourceforge.opencamera.tools.SensorInspectorActivity"
+            android:label="@string/pc_inspector_title"
+            android:theme="@style/Theme.ProjectCamera.Tools"
+            android:exported="true"
+            >
+            <intent-filter>
+                <action android:name="com.hanzet22.projectcamera.action.SENSOR_INSPECTOR" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- PROJECT_CAMERA Phase 3c: HG-ESR-NET reconstruction studio.
+             Reached via launcher shortcut, the RECONSTRUCT intent action,
+             or sharing an image into the app (ACTION_SEND image/*). -->
+        <activity
+            android:name="net.sourceforge.opencamera.reconstruction.ReconstructionActivity"
+            android:label="@string/pc_recon_title"
+            android:theme="@style/Theme.ProjectCamera.Tools"
+            android:exported="true"
+            >
+            <intent-filter>
+                <action android:name="com.hanzet22.projectcamera.action.RECONSTRUCT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- PROJECT_CAMERA Phase 4b: GCam studio (AGC + LMC reference
+             systems). Reached via launcher shortcut or the GCAM_STUDIO
+             intent action. -->
+        <activity
+            android:name="net.sourceforge.opencamera.gcam.GcamStudioActivity"
+            android:label="@string/pc_gcam_title"
+            android:theme="@style/Theme.ProjectCamera.Tools"
+            android:screenOrientation="portrait"
+            android:exported="true"
+            >
+            <intent-filter>
+                <action android:name="com.hanzet22.projectcamera.action.GCAM_STUDIO" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- PROJECT_CAMERA Phase 5: live intelligence studio (LiteRT scene
+             classifier + metering + focus peaking + capture advisor).
+             Reached via launcher shortcut or the LIVE_INTELLIGENCE intent
+             action. Uses the existing CAMERA permission. -->
+        <activity
+            android:name="net.sourceforge.opencamera.live.LiveIntelligenceActivity"
+            android:label="@string/pc_live_title"
+            android:theme="@style/Theme.ProjectCamera.Tools"
+            android:screenOrientation="portrait"
+            android:exported="true"
+            >
+            <intent-filter>
+                <action android:name="com.hanzet22.projectcamera.action.LIVE_INTELLIGENCE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <!-- should not change the android:name, including moving to a subpackage - see http://android-developers.blogspot.co.uk/2011/06/things-that-cannot-change.html -->
         <receiver
             android:icon="@mipmap/ic_launcher"
             android:label="@string/app_name"
-            android:name="MyWidgetProvider" >
+            android:name="MyWidgetProvider"
+            android:exported="true" >
             <intent-filter >
                  <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
-            <!-- <intent-filter> 
-                <action android:name="net.sourceforge.opencamera.LAUNCH_OPEN_CAMERA"/> 
+            <!-- <intent-filter>
+                <action android:name="net.sourceforge.opencamera.LAUNCH_OPEN_CAMERA"/>
             </intent-filter>  -->
             <meta-data
                android:name="android.appwidget.provider"
                android:resource="@xml/widget_info" />
-        </receiver> 
+        </receiver>
         <!-- should not change the android:name, including moving to a subpackage - see http://android-developers.blogspot.co.uk/2011/06/things-that-cannot-change.html -->
         <receiver
             android:icon="@drawable/ic_launcher_take_photo"
             android:label="@string/take_photo"
-            android:name="MyWidgetProviderTakePhoto" >
+            android:name="MyWidgetProviderTakePhoto"
+            android:exported="true" >
             <intent-filter >
                  <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
-               android:name="android.appwidget.provider"
+               android:name="android.app.widget.provider"
                android:resource="@xml/widget_info_take_photo" />
         </receiver>
         <!-- should not change the android:name, including moving to a subpackage - see http://android-developers.blogspot.co.uk/2011/06/things-that-cannot-change.html -->
@@ -122,6 +213,7 @@
             android:name="net.sourceforge.opencamera.MyTileService"
             android:icon="@drawable/ic_photo_camera_white_48dp"
             android:label="@string/camera"
+            android:exported="true"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -132,6 +224,7 @@
             android:name="net.sourceforge.opencamera.MyTileServiceVideo"
             android:icon="@drawable/ic_videocam_white_48dp"
             android:label="@string/record_video"
+            android:exported="true"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -142,6 +235,18 @@
             android:name="net.sourceforge.opencamera.MyTileServiceFrontCamera"
             android:icon="@drawable/ic_face_white_48dp"
             android:label="@string/selfie"
+            android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <!-- PROJECT_CAMERA Phase 2a: quick settings tile for the scanner. -->
+        <service
+            android:name="net.sourceforge.opencamera.tools.ScanCodeTileService"
+            android:icon="@drawable/ic_photo_camera_white_48dp"
+            android:label="@string/pc_tile_scan_code"
+            android:exported="true"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
