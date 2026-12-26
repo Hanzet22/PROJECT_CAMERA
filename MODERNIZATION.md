@@ -150,11 +150,9 @@ the following:
    compiler (`llvm-rs-cc`, build-tools 35) links `libncurses.so.5` +
    `libtinfo.so.5` **transitively** (through `libLLVM_android.so` /
    `libclang_android.so`), and AGP does not propagate `LD_LIBRARY_PATH`,
-   so the libraries must be installed system-wide. The CI workflow gets
-   an install step (apt when available, otherwise the jammy .debs
-   extracted into `/usr/lib` + ldconfig). NOTE: pushing that workflow
-   edit is blocked for the GitHub App (no `workflows` permission) — the
-   exact YAML is posted in PR #1; apply it manually or re-scope the App.
+   so the libraries must be installed system-wide. The install step is
+   now **staged in `_docs/workflows/android-build.yml`** (see the
+   Workflows section below).
 2. **`ReconstructionActivity.kt`**: the class KDoc contained the literal
    `image/*` — Kotlin block comments **nest** (unlike Java), so it
    opened a second comment level and the entire file became one
@@ -170,8 +168,8 @@ the following:
    now catches it.
 
 With the ncurses shim applied locally, `./gradlew assembleDebug` is
-GREEN (debug APK produced). Once the workflow step lands, CI goes green
-with it.
+GREEN (debug APK produced). Once the staged workflow step is activated,
+CI goes green with it.
 
 ## GCam reference systems (Phase 4) — AGC + LMC-style configs
 
@@ -233,6 +231,98 @@ LMC 8.4 (Hasli) and AGC 8.4 — without embedding any of their code:
 - Entry points: launcher shortcut **GCam studio**, or the intent action
   `com.hanzet22.projectcamera.action.GCAM_STUDIO`.
 
+## Live intelligence (Phase 5) — LiteRT on-device scene analysis
+
+New package `net.sourceforge.opencamera.live` + **Live intelligence**
+studio screen. The committed new-technology choice for Phase 5 is
+**LiteRT** — Google AI Edge's `com.google.ai.edge.litert:litert`
+**2.5.0** (newest stable on Google Maven, release r26a 2026-12-16) via
+the official **CompiledModel** Kotlin API — selected over ML Kit,
+MediaPipe and the legacy `org.tensorflow.lite.Interpreter` surface; the
+full rationale, the rejected alternatives and the continued-implementation
+map live in `TECHNOLOGY_ANALYSIS.md` (v2).
+
+### Metering engine (Phase 5a) — `LiveMeter`
+
+- Pure Kotlin, model-free: downsamples the Y plane of CameraX
+  YUV_420_888 frames (rowStride/pixelStride aware) into a 96-column
+  metering grid / 256-column peaking grid.
+- Per frame: 64-bin luminance histogram, exposure percentiles
+  (P50/P90/P95), highlight-clip + shadow-crush ratios, std-dev contrast,
+  mean-absolute-Laplacian noise estimate, frame-to-frame motion energy,
+  and a histogram bitmap rendered with the pc_tools palette.
+
+### Focus peaking (Phase 5a) — `FocusPeaking`
+
+- Sobel Gx/Gy over the wide grid with an adaptive threshold
+  (mean + sensitivity * 0.8 * std, floored at 12); green peaking overlay
+  (alpha 64..255 by edge strength) plus the in-focus coverage percent.
+
+### Capture advisor (Phase 5a) — `CaptureAdvisor`
+
+- Rule fusion into GCam-style hints with severities (1 info / 2 warning
+  / 3 critical): NIGHT (mean/P50 thresholds), HIGHLIGHTS (> 4% clipped),
+  HIGH_DYNAMIC_RANGE (contrast + P95), NOISE (Laplacian while dark),
+  MOTION, FLICKER (rolling luma oscillation), SCENE (top LiteRT label).
+- Degrades to metering-only hints when no scene model is installed.
+
+### Scene classifier (Phase 5b) — `SceneClassifier` (LiteRT)
+
+- **CompiledModel** API on `Accelerator.CPU` with
+  `CpuOptions(numThreads = 2)`, honoring the LiteRT mandates: buffers
+  allocated once and reused, closed before the model, all on the
+  analyzer thread (single-thread confinement), one warm-up inference in
+  `open()` so graph compilation never lands on the first frame.
+- Model-optional: discovers `pc_scene_*.tflite` under
+  `assets/models/` (or assets root) with an optional labels file
+  (same-basename `.txt` or `labels.txt`); nothing is bundled.
+- Input geometry from `getInputTensorType("args_0")` (AI Edge converter
+  default input name, per Google's own samples) with fallback to the
+  `pc_scene_<size>.tflite` filename convention; NHWC and NCHW float32
+  inputs supported, 0..1 normalization, exact element count for
+  `writeFloat`.
+- Any per-inference failure returns null without killing the engine.
+
+### Live pipeline (Phase 5b) — `LiveAnalysisPipeline`
+
+- Frame orchestrator with explicit cadences: metering every frame,
+  peaking every 2nd frame (toggleable), LiteRT classification every
+  15th frame on an upright RGB sample (0/90/180/270 rotation applied
+  during BT.601 YUV→RGB sampling), histogram bitmap every 5th frame,
+  advisor fusion every frame.
+- The ImageProxy is closed exactly once in a finally block; a malformed
+  frame never kills the analyzer; the Snapshot carries the latest of
+  everything so the UI can throttle.
+
+### Live intelligence studio (Phase 5c) — `LiveIntelligenceActivity`
+
+- Camera preview + peaking overlay, 96dp histogram strip, metering
+  readout, scene labels, advisor card, peaking toggle and pause/resume.
+- Startup: camera permission → `SceneClassifier.open()` on the analyzer
+  executor → status card → pipeline → CameraX bind. Classifier closed
+  on the same thread it opened on (confinement).
+- Entry points: launcher shortcut **Live intelligence**, or the intent
+  action `com.hanzet22.projectcamera.action.LIVE_INTELLIGENCE`.
+
+## Workflows staging (`_docs/workflows/`)
+
+The GitHub App pushing this repo cannot write `.github/workflows/`
+(PUT 403: "refusing to allow a GitHub App to create or update
+workflow" — no `workflows` permission). Final workflow files are now
+**staged in `_docs/workflows/`** and activated with one manual copy:
+
+- `_docs/workflows/android-build.yml` — the CI workflow **including the
+  libncurses5/libtinfo5 install step** that un-reds CI (pending since
+  2026-12-25; the exact YAML previously posted in PR #1);
+- `_docs/workflows/release.yml` — NEW: tag-driven release builds
+  (assembleDebug + assembleRelease → artifact + GitHub Release via
+  softprops/action-gh-release@v2, publish gated to tag refs);
+- `_docs/workflows/README.md` — activation guide (web editor / local
+  git / grant Workflows permission) and the technical background.
+
+Going forward: workflow edits land here first; this folder is the
+source of truth.
+
 ## Building
 
 ```
@@ -242,7 +332,7 @@ LMC 8.4 (Hasli) and AGC 8.4 — without embedding any of their code:
 JDK 17 required. RenderScript sources (`app/src/main/rs`) compile under
 AGP 8.x thanks to `buildFeatures.renderScript true`; on modern runner
 images the ncurses 5 libraries must be present for `llvm-rs-cc` (see
-the CI workflow install step / PR #1).
+the staged `_docs/workflows/android-build.yml` install step).
 
 ## CI
 
@@ -257,21 +347,31 @@ build artifact. The CI runs exposed (and this repo now fixes):
   compileSdk 36 (caught in `MyApplicationInterface`);
 - the Phase 3 wiring gap described above (missing ONNX dependency +
   missing `pc_recon_*` resources);
-- missing `libncurses5`/`libtinfo5` on ubuntu-latest for `llvm-rs-cc`
-  (workflow install step pending App `workflows` permission — see
-  PR #1 for the exact YAML).
+- missing `libncurses5`/`libtinfo5` on ubuntu-latest for `llvm-rs-cc` —
+  the fixed workflow is **staged in `_docs/workflows/android-build.yml`**;
+  activate it per `_docs/workflows/README.md` to go green.
 
 ## Roadmap (Phase 4+)
 
+- [x] Phase 4: GCam reference systems — LMC 8.4 / AGC 8.4 style config
+      system + Automatic Gain Control engine + GCam studio screen.
+- [x] Phase 5: Live intelligence — LiteRT 2.5.0 (CompiledModel API)
+      scene classifier + LiveMeter/FocusPeaking/CaptureAdvisor engines +
+      live studio screen (`net.sourceforge.opencamera.live`).
+- [x] Workflow staging: `_docs/workflows/` (CI fix + release workflow +
+      activation guide); pending: the one manual copy to
+      `.github/workflows/`.
 - [ ] Migrate the RenderScript HDR / noise-reduction / panorama pipeline
       (deprecated since API 31) to `RenderEffect` / custom GPU shaders —
       this also removes the `llvm-rs-cc`/libncurses5 CI dependency.
-- [x] Phase 4: GCam reference systems — LMC 8.4 / AGC 8.4 style config
-      system + Automatic Gain Control engine + GCam studio screen.
+- [ ] Ship a reference `pc_scene_*.tflite` classifier (MobileNet-class,
+      int8) + labels, and a `_docs/` export guide mirroring the
+      HG-ESR-NET ONNX export doc.
 - [ ] Modern media storage: `READ_MEDIA_IMAGES` handling + Android photo
       picker instead of legacy storage permissions.
 - [ ] Test suite refresh — the legacy `android.test` classes used by the
       upstream instrumentation tests are deprecated.
 - [ ] Gradle version catalog (`libs.versions.toml`) and R8/minified release
-      builds with proper keep rules.
-- [ ] Release automation (signed builds / GitHub releases).
+      builds with proper keep rules (incl. LiteRT + ONNX keep rules).
+- [ ] Release automation: signing config + cut releases via the staged
+      `_docs/workflows/release.yml`.
