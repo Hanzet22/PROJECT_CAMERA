@@ -1,0 +1,78 @@
+# PROJECT_CAMERA — patch applier (utility workflow)
+#
+# STAGED SOURCE OF TRUTH — lives in _docs/workflows/ per the repo
+# convention (workflow files are kept in _docs, never authored directly
+# in .github/workflows). Activation: copy to .github/workflows/
+# (guide: _docs/workflows/README.md).
+#
+# Applies patches staged under _docs/patches/ to the pushed branch and
+# commits the result. Used when a change is too large to push file-by-file
+# from the integration tooling (the contents API takes whole files, and
+# the legacy Open Camera sources are 150-270 KB each): the patch file
+# itself becomes the payload.
+#
+# Trigger: a push touching _docs/patches/** (or manual dispatch). The
+# resulting commit only touches source files, so this workflow never
+# re-triggers itself.
+#
+# Update 2026-12-26: per-patch idempotency — `git apply --check` gates
+# every patch, so a patch that no longer applies (already applied
+# upstream, e.g. 0002 which was applied manually via the contents API
+# before this workflow could be activated) is skipped with a notice
+# instead of failing the whole run. Applied patches can stay in the
+# folder as documentation.
+
+name: Apply staged patches
+
+on:
+  push:
+    paths:
+      - '_docs/patches/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apply-patches-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    name: Apply _docs/patches
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+
+      - name: Apply patches
+        run: |
+          set -e
+          shopt -s nullglob
+          patches=(_docs/patches/*.patch)
+          if [ ${#patches[@]} -eq 0 ]; then
+            echo "No patches staged; nothing to do."
+            exit 0
+          fi
+          for p in "${patches[@]}"; do
+            if git apply --check "$p" 2>/dev/null; then
+              echo "Applying $p"
+              git apply --verbose "$p"
+            else
+              echo "Skipping $p (already applied or no longer applicable)"
+            fi
+          done
+
+      - name: Commit and push
+        run: |
+          set -e
+          if git diff --quiet; then
+            echo "Nothing to commit (patches already applied)."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Apply staged patches from _docs/patches" \
+                     -m "Applied by the Apply staged patches workflow. See the individual patch files under _docs/patches/ for the rationale of each change (each patch commit message carries the full reasoning)."
+          git push origin HEAD:${{ github.ref_name }}
