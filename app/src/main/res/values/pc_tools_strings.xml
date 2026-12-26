@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PROJECT_CAMERA Phase 1/2/3/4: strings for the new tools (QR scanner,
-     sensor inspector, reconstruction studio, GCam studio) and their entry
-     points. All names are prefixed with pc_ to avoid clashing with the
-     upstream Open Camera strings.xml. -->
+<!-- PROJECT_CAMERA Phase 1/2/3/4/5: strings for the new tools (QR scanner,
+     sensor inspector, reconstruction studio, GCam studio, live intelligence)
+     and their entry points. All names are prefixed with pc_ to avoid
+     clashing with the upstream Open Camera strings.xml. -->
 <resources>
     <!-- Entry points -->
     <string name="pc_shortcut_scan_code">Scan QR / barcode</string>
     <string name="pc_shortcut_sensor_inspector">Sensor inspector</string>
     <string name="pc_shortcut_reconstruction">Reconstruction studio</string>
     <string name="pc_shortcut_gcam">GCam studio</string>
+    <string name="pc_shortcut_live">Live intelligence</string>
     <string name="pc_tile_scan_code">Scan code</string>
 
     <!-- QR / barcode scanner -->
@@ -102,4 +103,32 @@
     <string name="pc_gcam_stage_model">HG-ESR-NET</string>
     <string name="pc_gcam_before_caption">Original capture</string>
     <string name="pc_gcam_after_caption">GCam-processed result</string>
+
+    <!-- Live intelligence studio (Phase 5): LiteRT scene analysis +
+         metering + focus peaking + capture advisor -->
+    <string name="pc_live_title">Live intelligence</string>
+    <string name="pc_live_status_opening">Preparing live analysis…</string>
+    <string name="pc_live_permission_denied">Camera permission is required for live analysis.</string>
+    <string name="pc_live_no_camera">Unable to start the camera for live analysis.</string>
+    <string name="pc_live_model_ready">Scene classifier: %1$s — %2$d labels, %3$d×%4$d input (LiteRT)</string>
+    <string name="pc_live_model_missing">No scene model installed — heuristic advisor only. Drop a pc_scene_*.tflite into app/src/main/assets/models/ (contract in TECHNOLOGY_ANALYSIS.md).</string>
+    <string name="pc_live_model_failed">Scene model failed to load: %1$s</string>
+    <string name="pc_live_histogram">Luminance histogram</string>
+    <string name="pc_live_metering">Luma mean %1$d · P50 %2$d · P95 %3$d · clip %4$s%% · noise %5$s · motion %6$s</string>
+    <string name="pc_live_peaking">Peaked area: %1$s%%</string>
+    <string name="pc_live_peaking_on">Focus peaking: on</string>
+    <string name="pc_live_peaking_off">Focus peaking: off</string>
+    <string name="pc_live_pause">Pause analysis</string>
+    <string name="pc_live_resume">Resume analysis</string>
+    <string name="pc_live_scene_none">Scene: classifier idle</string>
+    <string name="pc_live_scene">Scene: %1$s</string>
+    <string name="pc_live_advice_ok">Exposure looks balanced — no corrections suggested</string>
+    <string name="pc_live_advice_night">Low light (mean luma %1$s) — consider Night mode / raised exposure</string>
+    <string name="pc_live_advice_night_critical">Very low light (P50 %1$s) — enable Night mode, steady support, longer exposure</string>
+    <string name="pc_live_advice_highlights">%1$s%% of pixels are clipping — pull EV down or enable HDR</string>
+    <string name="pc_live_advice_hdr">Wide contrast (P50 %1$s vs P95 %2$s) — enable HDR/DRO</string>
+    <string name="pc_live_advice_noise">Noise rising (%1$s) — enable NR / the HG-ESR-NET reconstruction pass</string>
+    <string name="pc_live_advice_motion">Motion energy %1$s — hold steady and raise shutter speed</string>
+    <string name="pc_live_advice_flicker">Luma oscillation detected — lock shutter to 1/50 s or 1/100 s</string>
+    <string name="pc_live_advice_scene">Scene insight: %1$s (%2$s confidence)</string>
 </resources>
