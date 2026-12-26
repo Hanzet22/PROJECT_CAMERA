@@ -53,4 +53,14 @@
             android:targetPackage="com.hanzet22.projectcamera"
             android:targetClass="net.sourceforge.opencamera.gcam.GcamStudioActivity" />
     </shortcut>
+    <shortcut
+        android:shortcutId="pc_shortcut_live"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/pc_shortcut_live">
+        <intent
+            android:action="com.hanzet22.projectcamera.action.LIVE_INTELLIGENCE"
+            android:targetPackage="com.hanzet22.projectcamera"
+            android:targetClass="net.sourceforge.opencamera.live.LiveIntelligenceActivity" />
+    </shortcut>
 </shortcuts>
