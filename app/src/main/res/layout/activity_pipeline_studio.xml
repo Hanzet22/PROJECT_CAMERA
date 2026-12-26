@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PROJECT_CAMERA Phase 6: pipeline studio (post-capture processing
+     stack: versioned profiles + tone/gamma/LUT color grading + coroutine
+     job queue + provenance records). Dark Material 3 tools styling, same
+     palette as the Phase 2/3/4/5 studios. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/pc_tools_bg"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:id="@+id/text_pipe_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/pc_tools_text_secondary"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/label_pipe_profiles"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/pc_pipe_profile_label"
+            android:textColor="@color/pc_tools_text_primary"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btn_import_profile"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/pc_pipe_import_profile" />
+
+        <Button
+            android:id="@+id/btn_import_lut"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/pc_pipe_import_lut" />
+
+        <Spinner
+            android:id="@+id/spinner_pipe_profile"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" />
+
+        <Spinner
+            android:id="@+id/spinner_pipe_lens"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:id="@+id/text_pipe_profile_detail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/pc_tools_text_secondary"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/label_pipe_queue"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/pc_pipe_jobs_label"
+            android:textColor="@color/pc_tools_text_primary"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btn_pipe_pick_input"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/pc_pipe_pick_input" />
+
+        <Button
+            android:id="@+id/btn_pipe_enqueue"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/pc_pipe_enqueue" />
+
+        <Button
+            android:id="@+id/btn_pipe_cancel_active"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/pc_pipe_cancel_active" />
+
+        <Button
+            android:id="@+id/btn_pipe_clear_finished"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/pc_pipe_clear_finished" />
+
+        <Button
+            android:id="@+id/btn_pipe_export"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/pc_pipe_export_profile" />
+
+        <TextView
+            android:id="@+id/text_pipe_jobs"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/pc_tools_text_secondary"
+            android:textIsSelectable="true"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/label_pipe_records"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/pc_pipe_records_label"
+            android:textColor="@color/pc_tools_text_primary"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/text_pipe_records"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/pc_tools_text_secondary"
+            android:textIsSelectable="true"
+            android:textSize="13sp" />
+    </LinearLayout>
+</ScrollView>
