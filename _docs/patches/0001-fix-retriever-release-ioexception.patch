@@ -1,0 +1,26 @@
+diff --git a/app/src/main/java/net/sourceforge/opencamera/MainActivity.java b/app/src/main/java/net/sourceforge/opencamera/MainActivity.java
+index bec1ac0..c46fda7 100644
+--- a/app/src/main/java/net/sourceforge/opencamera/MainActivity.java
++++ b/app/src/main/java/net/sourceforge/opencamera/MainActivity.java
+@@ -3351,7 +3351,7 @@ public class MainActivity extends Activity {
+                                         try {
+                                             retriever.release();
+                                         }
+-                                        catch(RuntimeException ex) {
++                                        catch(IOException | RuntimeException ex) {
+                                             // ignore
+                                         }
+                                         try {
+diff --git a/app/src/main/java/net/sourceforge/opencamera/MyApplicationInterface.java b/app/src/main/java/net/sourceforge/opencamera/MyApplicationInterface.java
+index 8463370..86e5ca9 100644
+--- a/app/src/main/java/net/sourceforge/opencamera/MyApplicationInterface.java
++++ b/app/src/main/java/net/sourceforge/opencamera/MyApplicationInterface.java
+@@ -2293,7 +2293,7 @@ public class MyApplicationInterface extends BasicApplicationInterface {
+                 try {
+                     retriever.release();
+                 }
+-                catch(RuntimeException ex) {
++                catch(IOException | RuntimeException ex) {
+                     // ignore
+                 }
+                 try {
