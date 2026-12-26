@@ -1,5 +1,11 @@
 # PROJECT_CAMERA Release — GitHub Actions
 #
+# STAGED SOURCE OF TRUTH — lives in _docs/workflows/ per the repo
+# convention (workflow files are kept in _docs, never authored directly
+# in .github/workflows). An activated copy exists at
+# .github/workflows/release.yml; when editing this file, re-apply the
+# copy (guide: _docs/workflows/README.md).
+#
 # Builds the debug + release APKs and publishes them in a GitHub Release
 # when a version tag (v*) is pushed. workflow_dispatch builds the APKs
 # without publishing (handy for pre-release smoke builds).
