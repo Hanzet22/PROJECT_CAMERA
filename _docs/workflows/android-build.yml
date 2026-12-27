@@ -17,6 +17,9 @@
 # - the legacy upstream UnitTest.java keeps compiling as part of the test
 # source set but is not executed, so the android.test-era tests cannot
 # destabilize CI).
+#
+# Phase 7: the scoped test step now covers the HDR+ burst package too
+# (net.sourceforge.opencamera.hdrplus.*).
 
 name: Android build
 
@@ -74,8 +77,8 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
 
-      - name: Run pipeline unit tests (JVM)
-        run: ./gradlew testDebugUnitTest --tests "net.sourceforge.opencamera.pipeline.*" --stacktrace
+      - name: Run pipeline + hdrplus unit tests (JVM)
+        run: ./gradlew testDebugUnitTest --tests "net.sourceforge.opencamera.pipeline.*" --tests "net.sourceforge.opencamera.hdrplus.*" --stacktrace
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4

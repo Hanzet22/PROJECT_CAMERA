@@ -73,4 +73,14 @@
             android:targetPackage="com.hanzet22.projectcamera"
             android:targetClass="net.sourceforge.opencamera.pipeline.PipelineStudioActivity" />
     </shortcut>
+    <shortcut
+        android:shortcutId="pc_shortcut_hdrplus"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/pc_shortcut_hdrplus">
+        <intent
+            android:action="com.hanzet22.projectcamera.action.HDR_PLUS_BURST"
+            android:targetPackage="com.hanzet22.projectcamera"
+            android:targetClass="net.sourceforge.opencamera.hdrplus.HdrPlusStudioActivity" />
+    </shortcut>
 </shortcuts>

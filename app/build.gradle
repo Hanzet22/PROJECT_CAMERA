@@ -56,6 +56,13 @@ apply plugin: 'org.jetbrains.kotlin.plugin.serialization'
 //   coroutines line as coroutines-android 1.11.0 (1.12 is still rc01) for
 //   the virtual-time ProcessingJobQueueTest.
 //
+// Phase 7 notes:
+// - No new dependencies: the HDR+ burst engine
+//   (net.sourceforge.opencamera.hdrplus) is pure Kotlin on the JVM-facing
+//   stdlib (exposure bracket planner, Gaussian pyramid alignment, robust
+//   linear-light merge), and the studio reuses the existing AndroidX /
+//   photo-picker / coroutines / exifinterface stack.
+//
 // Dependency verification pass (2026-12-26, metadata checked against
 // Google Maven / Maven Central):
 // - CameraX 1.7.0, Material 1.14.0, lifecycle 2.11.1, coroutines 1.11.0,
@@ -73,8 +80,8 @@ android {
         applicationId 'com.hanzet22.projectcamera'
         minSdk 29
         targetSdk 36
-        versionCode 83
-        versionName '1.48.3-dev3'
+        versionCode 84
+        versionName '1.48.3-dev4'
 
         renderscriptTargetApi 21
 
