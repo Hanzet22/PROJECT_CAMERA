@@ -20,6 +20,9 @@
 #
 # Phase 7: the scoped test step now covers the HDR+ burst package too
 # (net.sourceforge.opencamera.hdrplus.*).
+#
+# Phase 8: the scoped test step now covers the night (Night Sight-style
+# multi-frame) package too (net.sourceforge.opencamera.night.*).
 
 name: Android build
 
@@ -77,8 +80,8 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
 
-      - name: Run pipeline + hdrplus unit tests (JVM)
-        run: ./gradlew testDebugUnitTest --tests "net.sourceforge.opencamera.pipeline.*" --tests "net.sourceforge.opencamera.hdrplus.*" --stacktrace
+      - name: Run pipeline + hdrplus + night unit tests (JVM)
+        run: ./gradlew testDebugUnitTest --tests "net.sourceforge.opencamera.pipeline.*" --tests "net.sourceforge.opencamera.hdrplus.*" --tests "net.sourceforge.opencamera.night.*" --stacktrace
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
