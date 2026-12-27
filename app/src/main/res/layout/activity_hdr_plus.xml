@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PROJECT_CAMERA Phase 7: HDR+ burst studio (multi-frame exposure bracket
+     merge: EV normalization -> coarse-to-fine alignment -> robust weighted
+     merge in linear light). Dark Material 3 tools styling, same palette as
+     the Phase 2/3/4/5/6 studios. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/pc_tools_bg"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:id="@+id/text_hdr_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/pc_tools_text_secondary"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btn_hdr_pick"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/pc_hdr_pick" />
+
+        <TextView
+            android:id="@+id/text_hdr_frames"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/pc_tools_text_secondary"
+            android:textIsSelectable="true"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btn_hdr_merge"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/pc_hdr_merge" />
+
+        <Button
+            android:id="@+id/btn_hdr_cancel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/pc_hdr_cancel_merge" />
+
+        <TextView
+            android:id="@+id/label_hdr_preview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/pc_hdr_preview_label"
+            android:textColor="@color/pc_tools_text_primary"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/image_hdr_preview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:adjustViewBounds="true"
+            android:contentDescription="@string/pc_hdr_preview_label"
+            android:scaleType="fitCenter" />
+
+        <TextView
+            android:id="@+id/text_hdr_stats"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/pc_tools_text_secondary"
+            android:textIsSelectable="true"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btn_hdr_save"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/pc_hdr_save" />
+
+        <Button
+            android:id="@+id/btn_hdr_share"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/pc_hdr_share" />
+    </LinearLayout>
+</ScrollView>

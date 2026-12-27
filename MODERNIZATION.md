@@ -342,6 +342,89 @@ meta-data name is now `android.appwidget.provider` (was
 receiver published no AppWidgetProviderInfo, despite the Phase 5 commit
 message claiming the fix had landed).
 
+## HDR+ multi-frame burst (Phase 7) — TECHNOLOGY_ANALYSIS.md §11 item 3
+
+New package `net.sourceforge.opencamera.hdrplus` + **HDR+ burst studio**
+screen — the multi-frame capture core referenced by LMC/AGC (HDR+ style,
+Hasinoff et al. 2016), implemented independently in pure Kotlin without
+any Google code and **no new dependencies**:
+
+### Engine (Phase 7a-7c) — pure JVM
+
+- `ExposureBracketPlanner`: even-span EV layout around the base exposure
+  (5 frames / 4 stops → [-2, -1, 0, +1, +2]) returned in the HDR+
+  capture order (base first, then alternating darker/brighter with
+  growing magnitude, so motion spreads across the bracket). Exposure
+  changes ride the exposure time first; when the device limits
+  (`DeviceLimits`) saturate, the residual gain moves to ISO, and every
+  `BracketFrame` reports the **achieved** EV — the merge consumes what
+  the device can actually deliver, never the requested stops. Optional
+  flicker-safe mode rounds exposure times to whole 10 ms multiples (the
+  common period of 50/60 Hz mains) and compensates through ISO.
+- `ImageLuma` / `LumaPyramid`: dense Rec. 601 luma plane (0..1) and the
+  coarse-to-fine pyramid. The downsample step uses the **Burt-Adelson
+  REDUCE** kernel (5-tap [1 4 6 4 1]/16 separable low-pass) instead of a
+  2×2 box filter — the box leaks aliasing into deep levels (high-frequency
+  texture folds into garbage the coarse alignment then matches), which
+  was reproduced and fixed during the verification sweep.
+- `GridAligner`: hierarchical block matching — exhaustive SAD search at
+  the coarsest **searchable** level, then per finer level
+  guess = parent shift × 2 refined within ±2 px; final per-tile scores
+  measured at level 0. Two safeguards, both reproduced and covered by
+  tests: levels below 2× the tile size pass zero shifts down (their
+  search window saturates on clamped edge reads and poisons the chain),
+  and the zero shift is the standing best on ties (flat scenes keep the
+  reference position). Shift convention: `ref(x, y) = alt(x + dx, y + dy)`.
+- `BurstMerger`: robust per-tile merge **in linear light** (256-entry
+  sRGB decode LUT, canonical encode — formulas consistent with Phase 6
+  `GammaCurve`, kept self-contained). Wiener-style weights
+  `robustness / noiseSigma²` per tile with the reference contributing
+  `1 / sigma_ref²` over the WHOLE image, so tiles below the drop
+  threshold (ghost suppression) and uncovered edges simply fall back to
+  the reference frame.
+- `HdrPlusPipeline`: end-to-end orchestration — validation (shared
+  dimensions), reference = frame closest to 0 EV, EV normalization into
+  the reference exposure domain in linear light (per-frame 256-entry
+  LUT, factor 2^(-ev); normalizing UP saturates where the frame had no
+  data and the robustness model honestly falls back), alignment on a
+  working-resolution luma (power-of-two downscale to 1024 px, shifts
+  scaled back), robust merge, per-alternate stats. Cancellation is
+  polled per frame and per merge tile row; inputs are never mutated.
+- **46 JVM unit tests** under `app/src/test/java/net/sourceforge/opencamera/hdrplus/`
+  covering every engine: bracket capture order + ISO compensation both
+  directions + flicker-safe rounding, pyramid properties, exact per-tile
+  shift recovery for positive/negative/vertical shifts, robustness curve
+  shape, merge variance reduction + reference fallback + statistics,
+  end-to-end burst with shifts + EV offsets, large-frame working-luma
+  downscale. Verified locally with kotlinc 2.5.0 + JUnitCore
+  (**OK, 46 tests**) before pushing.
+
+### HDR+ burst studio (Phase 7d-7e) — `HdrPlusStudioActivity`
+
+- 2–8 burst frames through the photo picker (`PickMultipleVisualMedia` —
+  zero storage permission), staged as private timestamped copies under
+  `filesDir/hdrplus/inbox` — originals only ever read (§36).
+- EXIF exposure time + ISO read during staging (IO thread): the gain
+  product derives each frame's EV offset **relative to the median gain**
+  (the median frame sits at 0 EV, so the pipeline's reference selection
+  keeps it) and the relative noise sigma `2^(-ev/2)` — a brighter
+  capture carries more photons and is less noisy after normalization.
+  Frames without metadata merge as a plain denoise stack; the frame
+  readout shows name / shutter / ISO / EV offset with no main-thread IO.
+- Merge runs on Dispatchers.Default with cooperative cancellation
+  (`isCancelled = !isActive` + `Job.cancel()`) and live progress; after
+  completion the studio reports per-frame alignment stats (EV, mean
+  shift px, robustness %, dropped tiles %).
+- Decode capped at 2048 px (two-pass `BitmapFactory` sample size,
+  mirroring the Phase 6 policy) with EXIF orientation applied via
+  `Matrix`; save to MediaStore (Pictures/ProjectCamera, JPEG q95,
+  API 29+ scoped storage) and share via ACTION_SEND with
+  FLAG_GRANT_READ_URI_PERMISSION.
+- Wiring: manifest entry + `HDR_PLUS_BURST` intent action, launcher
+  shortcut **HDR+ burst studio**, `pc_hdr_*` strings (22), and the
+  scoped CI test step extended to `net.sourceforge.opencamera.hdrplus.*`.
+  Version 1.48.3-dev4 (code 84).
+
 ## Workflows (`_docs/workflows/`) — repo rule: workflow files live in `_docs/`
 
 Workflow files live in `_docs/workflows/` (owner mandate — the standard
@@ -436,6 +519,11 @@ one small non-bot push runs CI on the fixed head) is documented in
       stage, coroutine job queue, provenance records, pipeline studio
       screen, JVM unit tests) — see the Phase 6 section above and
       `_docs/ROADMAP_AGC_LMC.md`.
+- [x] Phase 7: HDR+ multi-frame burst — exposure bracket planner +
+      Gaussian-pyramid coarse-to-fine alignment + robust linear-light
+      merge (`net.sourceforge.opencamera.hdrplus`, 46 JVM unit tests,
+      no new dependencies) + HDR+ burst studio screen — §11 item 3 of
+      TECHNOLOGY_ANALYSIS.md.
 - [x] Workflows: `_docs/workflows/` is the single source of truth per the
       repo rule; android-build.yml + release.yml ACTIVE in
       `.github/workflows/` since 2026-12-26 02:46 (mirrors kept in sync).
@@ -445,8 +533,10 @@ one small non-bot push runs CI on the fixed head) is documented in
       commit `2f856b9a`); CI green on `ff5e834b` (~05:00 UTC) — first
       green build since Phase 1.
 - [ ] Re-apply the staged `_docs/workflows/android-build.yml` to the
-      active copy: it now also runs the scoped pipeline unit tests
-      (`testDebugUnitTest --tests net.sourceforge.opencamera.pipeline.*`).
+      active copy: it now also runs the scoped JVM unit tests of BOTH the
+      pipeline and the hdrplus packages (`testDebugUnitTest --tests
+      net.sourceforge.opencamera.pipeline.* --tests
+      net.sourceforge.opencamera.hdrplus.*`).
 - [ ] Migrate the RenderScript HDR / noise-reduction / panorama pipeline
       (deprecated since API 31) to `RenderEffect` / custom GPU shaders —
       this also removes the `llvm-rs-cc`/libncurses5 CI dependency.

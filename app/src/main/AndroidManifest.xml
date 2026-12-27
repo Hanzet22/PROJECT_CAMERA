@@ -196,6 +196,23 @@
             </intent-filter>
         </activity>
 
+        <!-- PROJECT_CAMERA Phase 7: HDR+ burst studio (multi-frame exposure
+             bracket merge - EV normalization, coarse-to-fine alignment,
+             robust weighted merge in linear light). Reached via launcher
+             shortcut or the HDR_PLUS_BURST intent action. -->
+        <activity
+            android:name="net.sourceforge.opencamera.hdrplus.HdrPlusStudioActivity"
+            android:label="@string/pc_hdr_title"
+            android:theme="@style/Theme.ProjectCamera.Tools"
+            android:screenOrientation="portrait"
+            android:exported="true"
+            >
+            <intent-filter>
+                <action android:name="com.hanzet22.projectcamera.action.HDR_PLUS_BURST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <!-- should not change the android:name, including moving to a subpackage - see http://android-developers.blogspot.co.uk/2011/06/things-that-cannot-change.html -->
         <receiver
             android:icon="@mipmap/ic_launcher"
