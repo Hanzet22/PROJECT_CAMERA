@@ -33,8 +33,6 @@
         android:largeHeap="true"
         >
         <!-- should not change the android:name, including moving to a subpackage - see http://android-developers.blogspot.co.uk/2011/06/things-that-cannot-change.html -->
-        <!-- Phase 1 fix: android:exported is mandatory for components with
-             intent-filters when targetSdk >= 31 (Android 12+ install check). -->
         <activity
             android:name="net.sourceforge.opencamera.MainActivity"
             android:label="@string/app_name"
@@ -226,6 +224,25 @@
             >
             <intent-filter>
                 <action android:name="com.hanzet22.projectcamera.action.NIGHT_MODE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- PROJECT_CAMERA Phase 9: vendor extensions studio (CameraX
+             ExtensionsManager - OEM Night/Bokeh/HDR/Auto vendor pipelines
+             with an explicit baseline fallback when the OEM does not
+             provide the mode). Reached via launcher shortcut or the
+             EXTENSIONS intent action. Reuses the existing CAMERA
+             permission. -->
+        <activity
+            android:name="net.sourceforge.opencamera.tools.ExtensionsStudioActivity"
+            android:label="@string/pc_ext_title"
+            android:theme="@style/Theme.ProjectCamera.Tools"
+            android:screenOrientation="portrait"
+            android:exported="true"
+            >
+            <intent-filter>
+                <action android:name="com.hanzet22.projectcamera.action.EXTENSIONS" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
