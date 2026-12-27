@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PROJECT_CAMERA Phase 1-8: strings for the new tools (QR scanner,
+<!-- PROJECT_CAMERA Phase 1-9: strings for the new tools (QR scanner,
      sensor inspector, reconstruction studio, GCam studio, live intelligence,
-     pipeline studio, HDR+ burst studio, night studio) and their entry
-     points. All names are prefixed with pc_ to avoid clashing with the
-     upstream Open Camera strings.xml. -->
+     pipeline studio, HDR+ burst studio, night studio, vendor extensions
+     studio) and their entry points. All names are prefixed with pc_ to
+     avoid clashing with the upstream Open Camera strings.xml. -->
 <resources>
     <!-- Entry points -->
     <string name="pc_shortcut_scan_code">Scan QR / barcode</string>
@@ -14,6 +14,7 @@
     <string name="pc_shortcut_pipeline">Pipeline studio</string>
     <string name="pc_shortcut_hdrplus">HDR+ burst studio</string>
     <string name="pc_shortcut_night">Night studio</string>
+    <string name="pc_shortcut_extensions">Vendor extensions</string>
     <string name="pc_tile_scan_code">Scan code</string>
 
     <!-- QR / barcode scanner -->
@@ -236,4 +237,34 @@
     <string name="pc_night_not_an_image">Not a decodable image: %1$s</string>
     <string name="pc_night_error">Night merge failed: %1$s</string>
     <string name="pc_night_cancelled">Night merge cancelled</string>
+
+    <!-- Vendor extensions studio (Phase 9): CameraX ExtensionsManager -
+         OEM Night/Bokeh/HDR/Auto vendor pipelines with an explicit
+         baseline fallback (TECHNOLOGY_ANALYSIS.md §11 item 6) -->
+    <string name="pc_ext_title">Vendor extensions studio</string>
+    <string name="pc_ext_status_querying">Checking vendor extension support…</string>
+    <string name="pc_ext_status_ready_fmt">Vendor support: %1$d of %2$d modes · active: %3$s (%4$s)</string>
+    <string name="pc_ext_status_no_extensions">ExtensionsManager unavailable — every mode captures with the standard camera</string>
+    <string name="pc_ext_active_extension">vendor pipeline</string>
+    <string name="pc_ext_active_baseline">standard camera</string>
+    <string name="pc_ext_fallback_notice_fmt">%1$s is not provided by this vendor — captured with the standard camera instead</string>
+    <string name="pc_ext_bind_failed_fmt">%1$s failed to activate (%2$s) — standard camera used instead</string>
+    <string name="pc_ext_mode_auto">Auto</string>
+    <string name="pc_ext_mode_night">Night</string>
+    <string name="pc_ext_mode_hdr">HDR</string>
+    <string name="pc_ext_mode_bokeh">Bokeh</string>
+    <string name="pc_ext_desc_auto">Vendor automatic enhancement</string>
+    <string name="pc_ext_desc_night">Vendor low-light pipeline (compare: night studio)</string>
+    <string name="pc_ext_desc_hdr">Vendor high-dynamic-range pipeline</string>
+    <string name="pc_ext_desc_bokeh">Vendor portrait / depth-of-field pipeline</string>
+    <string name="pc_ext_available">OEM available</string>
+    <string name="pc_ext_unavailable">OEM missing → standard camera</string>
+    <string name="pc_ext_capture">Capture</string>
+    <string name="pc_ext_capturing">Capturing…</string>
+    <string name="pc_ext_saved">Saved to Pictures/ProjectCamera</string>
+    <string name="pc_ext_share">Share result</string>
+    <string name="pc_ext_no_input">Capture a photo first</string>
+    <string name="pc_ext_error_fmt">Capture failed: %1$s</string>
+    <string name="pc_ext_permission_denied">Camera permission is required for the vendor extensions studio.</string>
+    <string name="pc_ext_no_camera">Unable to start the camera for the vendor extensions studio.</string>
 </resources>
