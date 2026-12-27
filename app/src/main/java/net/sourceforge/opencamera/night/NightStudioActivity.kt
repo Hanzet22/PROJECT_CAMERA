@@ -37,15 +37,15 @@ import net.sourceforge.opencamera.hdrplus.HdrPlusPipeline
 import net.sourceforge.opencamera.hdrplus.ImageLuma
 
 /**
- * CI-bisect probe 2 (2026-12-27): the FIRST HALF of NightStudioActivity
- * (imports, properties, launchers, onCreate, staging) keeps its REAL
- * bodies; the SECOND HALF (plan rendering, merge, save/share, helpers) is
- * stubbed to Unit/neutral returns with signatures intact. All imports are
- * kept so an unresolved-import error still reproduces here.
+ * CI-bisect probe 3 (2026-12-27): probe 2 (first half real, second half
+ * stubbed) went GREEN in 91 s - the compile error is in one of the
+ * SECOND-HALF method bodies. Probe 3 restores the MERGE section with real
+ * bodies (currentPlan, renderPlan, renderFrames, renderStatus, mergeNight,
+ * buildFrameInputs, decodeDark, decodeUpright, buildStatsText) while the
+ * save/share/helper section stays stubbed. All imports stay.
  *
- * Reading: GREEN => the compile error lives in the stubbed second half
- * (restore + bisect that half next); RED => it lives in the kept first
- * half (imports / onCreate / staging) - bisect that.
+ * Reading: GREEN => the error is in the still-stubbed save/share/helper
+ * section; RED => it is in the merge section just restored.
  */
 class NightStudioActivity : AppCompatActivity() {
 
@@ -163,7 +163,7 @@ class NightStudioActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------------
-    // Staging (REAL bodies - first half under test)
+    // Staging (REAL bodies - clean per probe 2)
     // ------------------------------------------------------------------
 
     private fun stageFrames(uris: List<Uri>) {
@@ -313,26 +313,234 @@ class NightStudioActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------------
-    // SECOND HALF UNDER PROBE - real signatures, stubbed bodies
+    // MERGE SECTION (REAL bodies - under probe 3)
     // ------------------------------------------------------------------
 
-    private fun currentPlan(): NightPlanner.NightPlan? = null
+    private fun currentPlan(): NightPlanner.NightPlan? {
+        val scene = sceneStats ?: return null
+        val motion = motionStats ?: return null
+        val targetPercent = targetSeek.progress + TARGET_MIN_PERCENT
+        return NightPlanner(targetMidLuma = targetPercent / 100.0)
+            .plan(scene, motion, staged.size, darkFile != null)
+    }
 
-    private fun renderPlan() = Unit
+    private fun renderPlan() {
+        val plan = currentPlan()
+        planText.text = if (plan == null) {
+            ""
+        } else {
+            val motionLabel = when (plan.motionAdvisory) {
+                NightPlanner.MotionAdvisory.LOW -> getString(R.string.pc_night_motion_low)
+                NightPlanner.MotionAdvisory.MODERATE -> getString(R.string.pc_night_motion_moderate)
+                NightPlanner.MotionAdvisory.HIGH -> getString(R.string.pc_night_motion_high)
+            }
+            val darkLabelState = if (plan.useDarkFrame) {
+                getString(R.string.pc_night_dark_on)
+            } else {
+                getString(R.string.pc_night_dark_off)
+            }
+            val builder = StringBuilder(
+                getString(
+                    R.string.pc_night_plan_fmt,
+                    fmt(plan.targetGainStops),
+                    plan.useFrameCount,
+                    staged.size,
+                    motionLabel,
+                    darkLabelState,
+                )
+            )
+            if (plan.highlightLimited) {
+                builder.append('\n').append(getString(R.string.pc_night_highlight_limited))
+            }
+            builder.toString()
+        }
+    }
 
-    private fun renderFrames() = Unit
+    private fun renderFrames() {
+        framesText.text = if (staged.isEmpty()) {
+            ""
+        } else {
+            getString(R.string.pc_night_frames_fmt, staged.size) + "\n" + staged.joinToString("\n") { frame ->
+                val ev = if (frame.evOffsetStops == null) {
+                    getString(R.string.pc_night_frame_unknown)
+                } else {
+                    getString(R.string.pc_night_frame_gain, fmt(frame.evOffsetStops))
+                }
+                getString(
+                    R.string.pc_night_frame_line,
+                    frame.displayName,
+                    frame.exposureLabel,
+                    frame.isoLabel,
+                    ev,
+                )
+            }
+        }
+    }
 
-    private fun renderStatus() = Unit
+    private fun renderStatus() {
+        val darkState = if (darkFile != null) {
+            getString(R.string.pc_night_dark_on)
+        } else {
+            getString(R.string.pc_night_dark_off)
+        }
+        statusText.text = getString(R.string.pc_night_status_fmt, staged.size, darkState)
+        darkLabel?.let {
+            statusText.append("\n").append(getString(R.string.pc_night_dark_loaded, it))
+        }
+    }
 
-    private fun mergeNight() = Unit
+    private fun mergeNight() {
+        if (mergeJob?.isActive == true) return
+        if (staged.size < MIN_MERGE_FRAMES) {
+            Toast.makeText(this, getString(R.string.pc_night_need_more, MIN_MERGE_FRAMES), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val plan = currentPlan() ?: run {
+            Toast.makeText(this, R.string.pc_night_no_plan, Toast.LENGTH_SHORT).show()
+            return
+        }
+        setBusy(true)
+        statsText.text = ""
+        savedUri = null
+        val startedAt = System.currentTimeMillis()
+        mergeJob = lifecycleScope.launch {
+            try {
+                val frames = withContext(Dispatchers.IO) { buildFrameInputs() }
+                val dark = withContext(Dispatchers.IO) {
+                    darkFile?.let { decodeDark(it) }
+                }
+                val result = NightPipeline().process(
+                    frames,
+                    dark,
+                    plan,
+                    isCancelled = { !isActive },
+                    onProgress = { fraction ->
+                        val percent = (fraction.coerceIn(0f, 1f) * 100).toInt()
+                        runOnUiThread { statusText.text = getString(R.string.pc_night_running, percent) }
+                    },
+                )
+                val width = result.width
+                val height = result.height
+                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                bitmap.setPixels(result.pixels, 0, width, 0, 0, width, height)
+                val durationMs = System.currentTimeMillis() - startedAt
+                withContext(Dispatchers.Main + NonCancellable) {
+                    resultBitmap = bitmap
+                    preview.setImageBitmap(bitmap)
+                    statsText.text = buildStatsText(result, durationMs)
+                    statusText.text = getString(R.string.pc_night_done, result.framesUsed, width, height, durationMs)
+                }
+            } catch (e: CancellationException) {
+                withContext(Dispatchers.Main + NonCancellable) {
+                    statusText.text = getString(R.string.pc_night_cancelled)
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main + NonCancellable) { showError(e) }
+            } finally {
+                withContext(Dispatchers.Main + NonCancellable) { setBusy(false) }
+            }
+        }
+    }
 
-    private fun buildFrameInputs(): List<HdrPlusPipeline.FrameInput> = emptyList()
+    /** Decodes every staged frame upright and capped, then extracts pixels. */
+    private fun buildFrameInputs(): List<HdrPlusPipeline.FrameInput> {
+        val inputs = ArrayList<HdrPlusPipeline.FrameInput>(staged.size)
+        for (frame in staged) {
+            val bitmap = decodeUpright(frame.file)
+            val width = bitmap.width
+            val height = bitmap.height
+            val pixels = IntArray(width * height)
+            bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+            bitmap.recycle()
+            inputs.add(
+                HdrPlusPipeline.FrameInput(
+                    pixels = pixels,
+                    width = width,
+                    height = height,
+                    evOffsetStops = frame.evOffsetStops ?: 0.0,
+                    noiseSigma = frame.noiseSigma,
+                )
+            )
+        }
+        return inputs
+    }
 
-    private fun decodeDark(file: File): NightPipeline.DarkFrame = TODO("probe")
+    private fun decodeDark(file: File): NightPipeline.DarkFrame {
+        val bitmap = decodeUpright(file)
+        val width = bitmap.width
+        val height = bitmap.height
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        bitmap.recycle()
+        return NightPipeline.DarkFrame(pixels, width, height)
+    }
 
-    private fun decodeUpright(file: File): Bitmap = TODO("probe")
+    /** Decodes with a two-pass sample-size cap, then applies EXIF orientation. */
+    private fun decodeUpright(file: File): Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw IOException(getString(R.string.pc_night_not_an_image, file.name))
+        }
+        var sample = 1
+        val largest = maxOf(bounds.outWidth, bounds.outHeight)
+        while (largest / sample > MAX_BURST_DIMENSION) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        val decoded = BitmapFactory.decodeFile(file.absolutePath, options)
+            ?: throw IOException(getString(R.string.pc_night_not_an_image, file.name))
 
-    private fun buildStatsText(result: NightPipeline.NightResult, durationMs: Long): String = ""
+        val transform = Matrix()
+        when (
+            ExifInterface(file.absolutePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL,
+            )
+        ) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> transform.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> transform.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> transform.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> transform.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> transform.postScale(1f, -1f)
+            // TRANSPOSE/TRANSVERSE (rare mirror+rotate combos) stay as decoded;
+            // night burst frames share one orientation, so the merge stays consistent.
+        }
+        if (transform.isIdentity) return decoded
+        val upright = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, transform, true)
+        if (upright != decoded) decoded.recycle()
+        return upright
+    }
+
+    private fun buildStatsText(result: NightPipeline.NightResult, durationMs: Long): String {
+        val builder = StringBuilder(
+            getString(
+                R.string.pc_night_result_caption,
+                durationMs,
+                fmt(result.plan.targetGainStops),
+                fmt(result.tone.meanLumaBefore),
+                fmt(result.tone.meanLumaAfter),
+            )
+        )
+        if (result.darkApplied) {
+            builder.append('\n').append(getString(R.string.pc_night_dark_applied))
+        }
+        for (stat in result.frameStats) {
+            builder.append('\n').append(
+                getString(
+                    R.string.pc_night_stat_line,
+                    stat.frameIndex + 1,
+                    fmt(stat.evOffsetStops),
+                    fmt(stat.meanAbsoluteShift),
+                    (stat.meanRobustness * 100).toInt(),
+                    (stat.droppedTileFraction * 100).toInt(),
+                )
+            )
+        }
+        return builder.toString()
+    }
+
+    // ------------------------------------------------------------------
+    // SAVE/SHARE + HELPERS (still stubbed)
+    // ------------------------------------------------------------------
 
     private fun saveResult() = Unit
 
