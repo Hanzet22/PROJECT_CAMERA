@@ -5,10 +5,10 @@ package net.sourceforge.opencamera.tools
  * the CameraX vendor extension modes surfaced by the extensions studio
  * (tools.ExtensionsStudioActivity).
  *
- * Pure Kotlin on purpose — no android.*/androidx.* imports — so the JVM
- * unit-test suite can pin the mode metadata exactly like the Phase 6-8
- * engine tests (NightPlanner, ExposureBracketPlanner, ...). The mode ints
- * mirror the stable public constants of
+ * Pure Kotlin on purpose — no Android-framework or androidx imports — so
+ * the JVM unit-test suite can pin the mode metadata exactly like the
+ * Phase 6-8 engine tests (NightPlanner, ExposureBracketPlanner, ...). The
+ * mode ints mirror the stable public constants of
  * androidx.camera.extensions.ExtensionMode
  * (NONE=0, BOKEH=1, HDR=2, NIGHT=3, FACE_RETOUCH=4, AUTO=5); the test
  * suite cross-checks every mirror against the real androidx constants, so

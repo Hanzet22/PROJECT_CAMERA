@@ -9,11 +9,12 @@ import org.junit.Test
 /**
  * JVM unit tests for the Phase 9 extension mode catalog.
  *
- * The catalog is pure Kotlin (no android.*/androidx.* imports), so these
- * run on the plain JVM without an emulator or Robolectric — same pattern
- * as the Phase 6-8 engine tests. androidx.camera.extensions.ExtensionMode
- * is a constants-only class that loads fine on the JVM test classpath; the
- * mirror cross-check pins the catalog against upstream CameraX drift.
+ * The catalog is pure Kotlin (no Android-framework or androidx imports),
+ * so these run on the plain JVM without an emulator or Robolectric — same
+ * pattern as the Phase 6-8 engine tests. androidx.camera.extensions
+ * .ExtensionMode is a constants-only class that loads fine on the JVM test
+ * classpath; the mirror cross-check pins the catalog against upstream
+ * CameraX drift.
  */
 class ExtensionModeCatalogTest {
 
@@ -73,53 +74,43 @@ class ExtensionModeCatalogTest {
         val all = ExtensionModeCatalog.modes.map { it.mode }.toSet()
         ExtensionModeCatalog.modes.forEach { info ->
             assertEquals(
-                ExtensionModeCatalog.SelectorPlan.EXTENSION_SELECTOR,
-                ExtensionModeCatalog.selectorPlan(info.mode, all)
+                ExtensionModeCatalog.BindPlan.EXTENSION,
+                ExtensionModeCatalog.bindPlanFor(info.key, all)
             )
         }
     }
 
     @Test
-    fun selectorPlan_missingModesFallBackToBaseline_neverDisabled() {
+    fun bindPlanFallsBackToBaselineWhenOemLacksTheMode() {
         ExtensionModeCatalog.modes.forEach { info ->
             assertEquals(
-                ExtensionModeCatalog.SelectorPlan.BASELINE_FALLBACK,
-                ExtensionModeCatalog.selectorPlan(info.mode, emptySet())
+                ExtensionModeCatalog.BindPlan.BASELINE_FALLBACK,
+                ExtensionModeCatalog.bindPlanFor(info.key, emptySet())
             )
-            // Availability set covering every OTHER mode but not this one:
+            // Even when every other mode is supported, a missing mode falls
+            // back rather than binding blindly:
             val others = ExtensionModeCatalog.modes
-                .filter { it.mode != info.mode }
+                .filter { it.key != info.key }
                 .map { it.mode }
                 .toSet()
             assertEquals(
-                ExtensionModeCatalog.SelectorPlan.BASELINE_FALLBACK,
-                ExtensionModeCatalog.selectorPlan(info.mode, others)
+                ExtensionModeCatalog.BindPlan.BASELINE_FALLBACK,
+                ExtensionModeCatalog.bindPlanFor(info.key, others)
             )
         }
     }
 
     @Test
-    fun selectorPlan_unknownModesDegradeToBaseline() {
+    fun bindPlanDegradesToBaselineForUnknownKeys() {
+        // Unknown keys must never crash the studio: the safe answer is the
+        // baseline selector, not an exception.
         assertEquals(
-            ExtensionModeCatalog.SelectorPlan.BASELINE_FALLBACK,
-            ExtensionModeCatalog.selectorPlan(
-                ExtensionModeCatalog.MODE_NONE,
-                setOf(0, 1, 2, 3, 4, 5)
-            )
+            ExtensionModeCatalog.BindPlan.BASELINE_FALLBACK,
+            ExtensionModeCatalog.bindPlanFor("nope", setOf(1, 2, 3, 4, 5))
         )
         assertEquals(
-            ExtensionModeCatalog.SelectorPlan.BASELINE_FALLBACK,
-            ExtensionModeCatalog.selectorPlan(
-                ExtensionModeCatalog.MODE_FACE_RETOUCH,
-                setOf(0, 1, 2, 3, 4, 5)
-            )
-        )
-        assertEquals(
-            ExtensionModeCatalog.SelectorPlan.BASELINE_FALLBACK,
-            ExtensionModeCatalog.selectorPlan(
-                -42,
-                ExtensionModeCatalog.modes.map { it.mode }.toSet()
-            )
+            ExtensionModeCatalog.BindPlan.BASELINE_FALLBACK,
+            ExtensionModeCatalog.bindPlanFor("", emptySet())
         )
     }
 }
