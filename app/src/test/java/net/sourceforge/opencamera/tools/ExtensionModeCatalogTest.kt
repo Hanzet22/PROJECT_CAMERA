@@ -1,121 +1,125 @@
 package net.sourceforge.opencamera.tools
 
+import androidx.camera.extensions.ExtensionMode
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * JVM unit tests for the Phase 9 extension mode catalog. The catalog only
- * references constants-only classes (the androidx ExtensionMode ints inline
- * at compile time), so these tests run on the plain JVM without an emulator.
+ * JVM unit tests for the Phase 9 extension mode catalog.
+ *
+ * The catalog is pure Kotlin (no android.*/androidx.* imports), so these
+ * run on the plain JVM without an emulator or Robolectric — same pattern
+ * as the Phase 6-8 engine tests. androidx.camera.extensions.ExtensionMode
+ * is a constants-only class that loads fine on the JVM test classpath; the
+ * mirror cross-check pins the catalog against upstream CameraX drift.
  */
 class ExtensionModeCatalogTest {
 
     @Test
-    fun coversExactlyTheFiveOemModes() {
+    fun modes_coverExactlyTheFourPhase9Modes_inDisplayOrder() {
         assertEquals(
-            listOf("auto", "night", "hdr", "bokeh", "face_retouch"),
+            listOf("auto", "night", "hdr", "bokeh"),
             ExtensionModeCatalog.modes.map { it.key }
+        )
+        assertEquals(
+            listOf(0, 1, 2, 3),
+            ExtensionModeCatalog.modes.map { it.order }
         )
     }
 
     @Test
-    fun keysAndExtensionModeIntsAreUnique() {
+    fun modeInts_mirrorTheCameraXExtensionModeConstants() {
+        assertEquals(ExtensionMode.AUTO, ExtensionModeCatalog.MODE_AUTO)
+        assertEquals(ExtensionMode.NIGHT, ExtensionModeCatalog.MODE_NIGHT)
+        assertEquals(ExtensionMode.HDR, ExtensionModeCatalog.MODE_HDR)
+        assertEquals(ExtensionMode.BOKEH, ExtensionModeCatalog.MODE_BOKEH)
+    }
+
+    @Test
+    fun modeInts_andKeys_areUnique() {
+        val ints = ExtensionModeCatalog.modes.map { it.mode }
+        assertEquals(ints.size, ints.toSet().size)
         val keys = ExtensionModeCatalog.modes.map { it.key }
         assertEquals(keys.size, keys.toSet().size)
-        val modes = ExtensionModeCatalog.modes.map { it.mode }
-        assertEquals(modes.size, modes.toSet().size)
     }
 
     @Test
-    fun displayOrderIsStrictlyIncreasingFromZero() {
-        assertEquals(listOf(0, 1, 2, 3, 4), ExtensionModeCatalog.modes.map { it.displayOrder })
-    }
-
-    @Test
-    fun extensionModeIntsMatchTheVerifiedCameraXContract() {
-        // Values verified against the androidx source of
-        // androidx.camera.extensions.ExtensionMode (BOKEH=1, HDR=2, NIGHT=3,
-        // FACE_RETOUCH=4, AUTO=5). If a future CameraX upgrade ever moved a
-        // value, this test - not a user's broken capture - is where it
-        // surfaces.
-        assertEquals(5, ExtensionModeCatalog.forKey("auto")!!.mode)
-        assertEquals(3, ExtensionModeCatalog.forKey("night")!!.mode)
-        assertEquals(2, ExtensionModeCatalog.forKey("hdr")!!.mode)
-        assertEquals(1, ExtensionModeCatalog.forKey("bokeh")!!.mode)
-        assertEquals(4, ExtensionModeCatalog.forKey("face_retouch")!!.mode)
-    }
-
-    @Test
-    fun forKeyRoundTripsAndRejectsUnknownKeys() {
+    fun modeInfo_roundTripsEveryCard() {
         ExtensionModeCatalog.modes.forEach { info ->
-            assertEquals(info, ExtensionModeCatalog.forKey(info.key))
+            assertEquals(info, ExtensionModeCatalog.modeInfo(info.mode))
+            assertEquals(info, ExtensionModeCatalog.modeInfoForKey(info.key))
         }
-        assertNull(ExtensionModeCatalog.forKey("nope"))
-        assertNull(ExtensionModeCatalog.forKey(""))
     }
 
     @Test
-    fun forModeRoundTripsAndRejectsUnknownInts() {
-        ExtensionModeCatalog.modes.forEach { info ->
-            assertEquals(info, ExtensionModeCatalog.forMode(info.mode))
-        }
-        // ExtensionMode.NONE (0) deliberately has no studio card.
-        assertNull(ExtensionModeCatalog.forMode(0))
-        assertNull(ExtensionModeCatalog.forMode(99))
+    fun modeInfo_unknownIntsAndKeysReturnNull() {
+        assertNull(ExtensionModeCatalog.modeInfo(ExtensionModeCatalog.MODE_NONE))
+        assertNull(ExtensionModeCatalog.modeInfo(ExtensionModeCatalog.MODE_FACE_RETOUCH))
+        assertNull(ExtensionModeCatalog.modeInfo(-1))
+        assertNull(ExtensionModeCatalog.modeInfoForKey("nope"))
+        assertNull(ExtensionModeCatalog.modeInfoForKey(""))
     }
 
     @Test
-    fun defaultKeyResolvesToTheAutoCard() {
-        val default = ExtensionModeCatalog.forKey(ExtensionModeCatalog.DEFAULT_KEY)
-        assertNotNull(default)
-        assertEquals("auto", default!!.key)
-        assertEquals(0, default.displayOrder)
+    fun defaultMode_isPartOfTheCatalog() {
+        assertTrue(ExtensionModeCatalog.modeInfo(ExtensionModeCatalog.DEFAULT_MODE) != null)
+        assertEquals(ExtensionModeCatalog.MODE_AUTO, ExtensionModeCatalog.DEFAULT_MODE)
     }
 
     @Test
-    fun bindPlanUsesExtensionWhenOemProvidesTheMode() {
+    fun selectorPlan_availableModesUseTheExtensionSelector() {
         val all = ExtensionModeCatalog.modes.map { it.mode }.toSet()
         ExtensionModeCatalog.modes.forEach { info ->
             assertEquals(
-                ExtensionModeCatalog.BindPlan.EXTENSION,
-                ExtensionModeCatalog.bindPlanFor(info.key, all)
+                ExtensionModeCatalog.SelectorPlan.EXTENSION_SELECTOR,
+                ExtensionModeCatalog.selectorPlan(info.mode, all)
             )
         }
     }
 
     @Test
-    fun bindPlanFallsBackToBaselineWhenOemLacksTheMode() {
+    fun selectorPlan_missingModesFallBackToBaseline_neverDisabled() {
         ExtensionModeCatalog.modes.forEach { info ->
             assertEquals(
-                ExtensionModeCatalog.BindPlan.BASELINE_FALLBACK,
-                ExtensionModeCatalog.bindPlanFor(info.key, emptySet())
+                ExtensionModeCatalog.SelectorPlan.BASELINE_FALLBACK,
+                ExtensionModeCatalog.selectorPlan(info.mode, emptySet())
             )
-            // Even when every other mode is supported, a missing mode falls
-            // back rather than binding blindly:
+            // Availability set covering every OTHER mode but not this one:
             val others = ExtensionModeCatalog.modes
-                .filter { it.key != info.key }
+                .filter { it.mode != info.mode }
                 .map { it.mode }
                 .toSet()
             assertEquals(
-                ExtensionModeCatalog.BindPlan.BASELINE_FALLBACK,
-                ExtensionModeCatalog.bindPlanFor(info.key, others)
+                ExtensionModeCatalog.SelectorPlan.BASELINE_FALLBACK,
+                ExtensionModeCatalog.selectorPlan(info.mode, others)
             )
         }
     }
 
     @Test
-    fun bindPlanDegradesToBaselineForUnknownKeys() {
-        // Unknown keys must never crash the studio: the safe answer is the
-        // baseline selector, not an exception.
+    fun selectorPlan_unknownModesDegradeToBaseline() {
         assertEquals(
-            ExtensionModeCatalog.BindPlan.BASELINE_FALLBACK,
-            ExtensionModeCatalog.bindPlanFor("nope", setOf(1, 2, 3, 4, 5))
+            ExtensionModeCatalog.SelectorPlan.BASELINE_FALLBACK,
+            ExtensionModeCatalog.selectorPlan(
+                ExtensionModeCatalog.MODE_NONE,
+                setOf(0, 1, 2, 3, 4, 5)
+            )
         )
         assertEquals(
-            ExtensionModeCatalog.BindPlan.BASELINE_FALLBACK,
-            ExtensionModeCatalog.bindPlanFor("", emptySet())
+            ExtensionModeCatalog.SelectorPlan.BASELINE_FALLBACK,
+            ExtensionModeCatalog.selectorPlan(
+                ExtensionModeCatalog.MODE_FACE_RETOUCH,
+                setOf(0, 1, 2, 3, 4, 5)
+            )
+        )
+        assertEquals(
+            ExtensionModeCatalog.SelectorPlan.BASELINE_FALLBACK,
+            ExtensionModeCatalog.selectorPlan(
+                -42,
+                ExtensionModeCatalog.modes.map { it.mode }.toSet()
+            )
         )
     }
 }

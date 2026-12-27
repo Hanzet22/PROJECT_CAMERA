@@ -1,70 +1,73 @@
 package net.sourceforge.opencamera.tools
 
-import androidx.camera.extensions.ExtensionMode
-
 /**
- * PROJECT_CAMERA Phase 9 (TECHNOLOGY_ANALYSIS.md item 6): catalog of the OEM
- * camera extension modes surfaced through CameraX ExtensionsManager
- * (androidx.camera:camera-extensions).
+ * PROJECT_CAMERA Phase 9 (TECHNOLOGY_ANALYSIS.md §11 item 6): catalog of
+ * the CameraX vendor extension modes surfaced by the extensions studio
+ * (tools.ExtensionsStudioActivity).
  *
- * The only non-stdlib reference is androidx.camera.extensions.ExtensionMode,
- * a constants-only class: Kotlin inlines its static final ints at compile
- * time, so this catalog (and its JVM unit tests) never touches Android
- * framework classes and runs on the plain JVM. There is deliberately no
- * dependency on Android resources either - the studio activity maps each
- * stable key to its own string resources, keeping this file purely data
- * plus the Phase 9 fallback policy.
+ * Pure Kotlin on purpose — no android.*/androidx.* imports — so the JVM
+ * unit-test suite can pin the mode metadata exactly like the Phase 6-8
+ * engine tests (NightPlanner, ExposureBracketPlanner, ...). The mode ints
+ * mirror the stable public constants of
+ * androidx.camera.extensions.ExtensionMode
+ * (NONE=0, BOKEH=1, HDR=2, NIGHT=3, FACE_RETOUCH=4, AUTO=5); the test
+ * suite cross-checks every mirror against the real androidx constants, so
+ * an upstream value change can never slip through silently.
  */
 object ExtensionModeCatalog {
 
-    /** Metadata for one mode card in the extensions studio. */
+    // CameraX ExtensionMode ints (androidx.camera.extensions.ExtensionMode).
+    const val MODE_NONE = 0
+    const val MODE_BOKEH = 1
+    const val MODE_HDR = 2
+    const val MODE_NIGHT = 3
+    const val MODE_FACE_RETOUCH = 4
+    const val MODE_AUTO = 5
+
+    /** UI metadata for one studio card. */
     data class ModeInfo(
-        /** CameraX ExtensionMode int, passed straight to
-         *  ExtensionsManager.isExtensionAvailable / getExtensionEnabledCameraSelector. */
+        /** CameraX ExtensionMode int — passed straight to
+         *  ExtensionsManager.isExtensionAvailable /
+         *  getExtensionEnabledCameraSelector. */
         val mode: Int,
-        /** Stable identifier (never shown to the user; the activity maps it to resources). */
+        /** Stable key; the activity maps it to string resources. */
         val key: String,
-        /** Position on the studio screen; the list below is already in this order. */
-        val displayOrder: Int,
+        /** Card position on the studio screen (ascending). */
+        val order: Int,
     )
 
     /**
-     * The five vendor modes CameraX ExtensionsManager can expose, in studio
-     * display order. AUTO first: it is the vendor's own "do the right thing"
-     * mode and the studio default. NIGHT rides second, mirroring the Phase 8
-     * night-engine line; then HDR, BOKEH and FACE_RETOUCH.
+     * The four Phase 9 modes in studio display order
+     * (TECHNOLOGY_ANALYSIS.md §11 item 6: OEM Night / Bokeh / HDR / Auto).
      */
     val modes: List<ModeInfo> = listOf(
-        ModeInfo(ExtensionMode.AUTO, "auto", 0),
-        ModeInfo(ExtensionMode.NIGHT, "night", 1),
-        ModeInfo(ExtensionMode.HDR, "hdr", 2),
-        ModeInfo(ExtensionMode.BOKEH, "bokeh", 3),
-        ModeInfo(ExtensionMode.FACE_RETOUCH, "face_retouch", 4),
+        ModeInfo(MODE_AUTO, "auto", 0),
+        ModeInfo(MODE_NIGHT, "night", 1),
+        ModeInfo(MODE_HDR, "hdr", 2),
+        ModeInfo(MODE_BOKEH, "bokeh", 3),
     )
 
-    /** Mode selected when the studio opens. */
-    const val DEFAULT_KEY = "auto"
+    /** Mode the studio selects on open — AUTO lets the vendor decide. */
+    const val DEFAULT_MODE = MODE_AUTO
 
-    /** Resolves a mode by its stable key; null for unknown keys. */
-    fun forKey(key: String): ModeInfo? = modes.firstOrNull { it.key == key }
+    /** Resolves a card by CameraX mode int; null for unknown modes. */
+    fun modeInfo(mode: Int): ModeInfo? = modes.firstOrNull { it.mode == mode }
 
-    /** Resolves a mode by its CameraX ExtensionMode int; null when unknown. */
-    fun forMode(mode: Int): ModeInfo? = modes.firstOrNull { it.mode == mode }
+    /** Resolves a card by stable key; null for unknown keys. */
+    fun modeInfoForKey(key: String): ModeInfo? = modes.firstOrNull { it.key == key }
+
+    /** What the studio should bind when the user taps a mode. */
+    enum class SelectorPlan { EXTENSION_SELECTOR, BASELINE_FALLBACK }
 
     /**
-     * What binding strategy to use for a mode, given the set of ExtensionMode
-     * ints the OEM actually supports on the queried camera (the answers of
-     * ExtensionsManager.isExtensionAvailable, collected by the activity).
-     *
-     * Phase 9 fallback policy: a mode the OEM does not provide is never
-     * disabled - the studio binds the baseline camera selector instead and
-     * shows an explicit hint, so every card stays usable on every device.
-     * Unknown keys degrade the same way instead of crashing.
+     * Fallback policy (Phase 9): a mode the OEM does not provide is never
+     * disabled — the studio binds the baseline camera selector and shows an
+     * explicit hint instead, so every mode stays usable on every device.
+     * Unknown modes degrade the same way instead of crashing.
      */
-    enum class BindPlan { EXTENSION, BASELINE_FALLBACK }
-
-    fun bindPlanFor(key: String, oemAvailableModes: Set<Int>): BindPlan {
-        val info = forKey(key) ?: return BindPlan.BASELINE_FALLBACK
-        return if (info.mode in oemAvailableModes) BindPlan.EXTENSION else BindPlan.BASELINE_FALLBACK
+    fun selectorPlan(mode: Int, oemAvailableModes: Set<Int>): SelectorPlan {
+        if (modeInfo(mode) == null) return SelectorPlan.BASELINE_FALLBACK
+        return if (mode in oemAvailableModes) SelectorPlan.EXTENSION_SELECTOR
+        else SelectorPlan.BASELINE_FALLBACK
     }
 }
