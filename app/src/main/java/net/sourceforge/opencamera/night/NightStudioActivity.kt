@@ -37,19 +37,18 @@ import net.sourceforge.opencamera.hdrplus.HdrPlusPipeline
 import net.sourceforge.opencamera.hdrplus.ImageLuma
 
 /**
- * CI-bisect probe 4 (2026-12-27): probe 3 (whole merge section real) went
- * RED at 59 s while probe 2 (same file with the whole merge section
- * stubbed) went GREEN at 91 s - the compile error is inside one of the
- * merge-section bodies, even though offline compiles (faithful API stubs
- * AND real android-all/androidx jars) show zero errors on our code.
- * Probe 4 narrows further: ONLY [mergeNight] keeps its real body; every
- * other merge-section member (currentPlan, renderPlan, renderFrames,
- * renderStatus, buildFrameInputs, decodeDark, decodeUpright,
- * buildStatsText) stays stubbed with exact signatures so mergeNight's
- * call sites still resolve. The staging half stays real (probe 2-proven).
+ * CI-bisect probe 5 (2026-12-27): probe 4 (only mergeNight real) went
+ * GREEN in 101 s (run 52083540471) - mergeNight is INNOCENT. The compile
+ * error therefore sits in one of the bodies probe 3 had restored and
+ * probe 4 re-stubbed: currentPlan, renderPlan, renderFrames, renderStatus
+ * (this probe's GROUP A) or buildFrameInputs, decodeDark, decodeUpright,
+ * buildStatsText (GROUP B, still stubbed here).
  *
- * Reading: GREEN => mergeNight is innocent, the error is in one of the
- * still-stubbed bodies; RED => mergeNight itself carries the failure.
+ * Probe 5 restores GROUP A (the readouts) with real bodies; GROUP B keeps
+ * exact signatures with stub bodies so mergeNight's call sites resolve.
+ *
+ * Reading: GREEN => the error is in GROUP B (decode/stats bodies); RED =>
+ * it is in GROUP A (the readouts).
  */
 class NightStudioActivity : AppCompatActivity() {
 
@@ -317,16 +316,85 @@ class NightStudioActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------------
-    // MERGE SECTION - probe 4: mergeNight real, everything else stubbed
+    // GROUP A (REAL - under probe 5): currentPlan + the readouts
     // ------------------------------------------------------------------
 
-    private fun currentPlan(): NightPlanner.NightPlan? = null
+    private fun currentPlan(): NightPlanner.NightPlan? {
+        val scene = sceneStats ?: return null
+        val motion = motionStats ?: return null
+        val targetPercent = targetSeek.progress + TARGET_MIN_PERCENT
+        return NightPlanner(targetMidLuma = targetPercent / 100.0)
+            .plan(scene, motion, staged.size, darkFile != null)
+    }
 
-    private fun renderPlan() = Unit
+    private fun renderPlan() {
+        val plan = currentPlan()
+        planText.text = if (plan == null) {
+            ""
+        } else {
+            val motionLabel = when (plan.motionAdvisory) {
+                NightPlanner.MotionAdvisory.LOW -> getString(R.string.pc_night_motion_low)
+                NightPlanner.MotionAdvisory.MODERATE -> getString(R.string.pc_night_motion_moderate)
+                NightPlanner.MotionAdvisory.HIGH -> getString(R.string.pc_night_motion_high)
+            }
+            val darkLabelState = if (plan.useDarkFrame) {
+                getString(R.string.pc_night_dark_on)
+            } else {
+                getString(R.string.pc_night_dark_off)
+            }
+            val builder = StringBuilder(
+                getString(
+                    R.string.pc_night_plan_fmt,
+                    fmt(plan.targetGainStops),
+                    plan.useFrameCount,
+                    staged.size,
+                    motionLabel,
+                    darkLabelState,
+                )
+            )
+            if (plan.highlightLimited) {
+                builder.append('\n').append(getString(R.string.pc_night_highlight_limited))
+            }
+            builder.toString()
+        }
+    }
 
-    private fun renderFrames() = Unit
+    private fun renderFrames() {
+        framesText.text = if (staged.isEmpty()) {
+            ""
+        } else {
+            getString(R.string.pc_night_frames_fmt, staged.size) + "\n" + staged.joinToString("\n") { frame ->
+                val ev = if (frame.evOffsetStops == null) {
+                    getString(R.string.pc_night_frame_unknown)
+                } else {
+                    getString(R.string.pc_night_frame_gain, fmt(frame.evOffsetStops))
+                }
+                getString(
+                    R.string.pc_night_frame_line,
+                    frame.displayName,
+                    frame.exposureLabel,
+                    frame.isoLabel,
+                    ev,
+                )
+            }
+        }
+    }
 
-    private fun renderStatus() = Unit
+    private fun renderStatus() {
+        val darkState = if (darkFile != null) {
+            getString(R.string.pc_night_dark_on)
+        } else {
+            getString(R.string.pc_night_dark_off)
+        }
+        statusText.text = getString(R.string.pc_night_status_fmt, staged.size, darkState)
+        darkLabel?.let {
+            statusText.append("\n").append(getString(R.string.pc_night_dark_loaded, it))
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // GROUP B (still stubbed): decode + stats
+    // ------------------------------------------------------------------
 
     private fun mergeNight() {
         if (mergeJob?.isActive == true) return
