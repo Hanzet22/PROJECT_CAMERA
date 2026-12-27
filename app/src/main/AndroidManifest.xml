@@ -213,6 +213,23 @@
             </intent-filter>
         </activity>
 
+        <!-- PROJECT_CAMERA Phase 8: night studio (Night Sight-style
+             multi-frame merge - dark-frame subtraction, Phase 7 robust
+             alignment + merge, night tone map). Reached via launcher
+             shortcut or the NIGHT_MODE intent action. -->
+        <activity
+            android:name="net.sourceforge.opencamera.night.NightStudioActivity"
+            android:label="@string/pc_night_title"
+            android:theme="@style/Theme.ProjectCamera.Tools"
+            android:screenOrientation="portrait"
+            android:exported="true"
+            >
+            <intent-filter>
+                <action android:name="com.hanzet22.projectcamera.action.NIGHT_MODE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <!-- should not change the android:name, including moving to a subpackage - see http://android-developers.blogspot.co.uk/2011/06/things-that-cannot-change.html -->
         <receiver
             android:icon="@mipmap/ic_launcher"

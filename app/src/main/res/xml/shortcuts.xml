@@ -83,4 +83,14 @@
             android:targetPackage="com.hanzet22.projectcamera"
             android:targetClass="net.sourceforge.opencamera.hdrplus.HdrPlusStudioActivity" />
     </shortcut>
+    <shortcut
+        android:shortcutId="pc_shortcut_night"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/pc_shortcut_night">
+        <intent
+            android:action="com.hanzet22.projectcamera.action.NIGHT_MODE"
+            android:targetPackage="com.hanzet22.projectcamera"
+            android:targetClass="net.sourceforge.opencamera.night.NightStudioActivity" />
+    </shortcut>
 </shortcuts>
