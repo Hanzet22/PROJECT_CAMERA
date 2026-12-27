@@ -305,6 +305,43 @@ map live in `TECHNOLOGY_ANALYSIS.md` (v2).
 - Entry points: launcher shortcut **Live intelligence**, or the intent
   action `com.hanzet22.projectcamera.action.LIVE_INTELLIGENCE`.
 
+## Post-capture pipeline (Phase 6) — AGC/LMC roadmap Tahap 1-5
+
+The owner's master analysis is committed verbatim as
+`_docs/ROADMAP_AGC_LMC.md` (Bagian I-IV, compiled 2026-12-26) and is the
+roadmap-of-record for this phase. Bagian III splits capture
+(PROJECT_CAMERA) from enhancement (HG-ESR-NET), defines the §35 data
+model and the §36 provenance principles, and stages the work as
+Tahap 1-5. The previously-open gaps now live in a self-contained Kotlin
+stack under `net.sourceforge.opencamera.pipeline`; the legacy capture
+flow is untouched — wiring is additive only (one manifest entry + one
+launcher shortcut, plus the widget meta-data typo fix noted below):
+
+| Roadmap item (Bagian III) | Implementation |
+| --- | --- |
+| Tahap 1 — capture foundation / file handoff | photo-picker input staged under `filesDir/pipeline/inbox`; outputs written as NEW files under `filesDir/pipeline/output` (`ProcessingEngine`) — the original is only ever read, never overwritten (§36) |
+| Tahap 2 — profile schema (§35) + per-lens overrides | `pipeline.profile.ProcessingProfile` — versioned `.pcprofile` JSON (`schema_version` 2, kotlinx-serialization 1.13.0), `resolveForLens()` inheritance merge keyed by the Camera2 logical lens id, `validate()` structural checks |
+| Tahap 2 — validation, migration, logging/export | `ProfileStore` (one document per profile under `filesDir/profiles`): tolerant decode, v1→v2 migration, future-schema rejection, JSON import/export (studio buttons) |
+| Tahap 3 — tone/gamma curve (§25.5, §32) | `pipeline.color.ToneCurve` — monotone cubic Hermite spline (Fritsch-Carlson, no overshoot/ringing) + `GammaCurve` — SRGB identity / LINEAR / PURE / REC709 transfer functions |
+| Tahap 3 — LUT import (.cube) | `pipeline.color.parseCubeLut` — Adobe .cube 1D/3D parser (TITLE, DOMAIN_MIN/MAX, LUT_3D_INPUT_RANGE, trilinear sampling) + studio import with parse validation, stored under `filesDir/pipeline/luts` |
+| Tahap 3 — banded rendering | `pipeline.color.ColorGradeRenderer` — documented order of operations (tone LUT → saturation → LUT → gamma), band-wise progress + cancellation, bounded intermediate buffers |
+| Tahap 4 — async job queue (§34) | `pipeline.queue.ProcessingJobQueue` — coroutine workers on Dispatchers.Default, per-job child coroutines joined by the worker loop, cancellable queued+running, StateFlow status/progress, cancelActive()/clearFinished() |
+| Tahap 4 — validation/tiling/inference/OOM (§34 steps 1-6) | `ProcessingEngine` (input validation + 4096 px decode cap) — model passes reuse the Phase 3 reconstruction stack through the `JobExecutor` interface, so chaining HG-ESR-NET needs no new engine code |
+| Tahap 5 — output provenance (§35-36) | `pipeline.queue.ProvenanceRecord` + `ProvenanceWriter` — per-job JSON under `filesDir/pipeline/provenance/`: file names + SHA-256 only, never absolute paths, never GPS, failure records included, engine/model/scale/precision fields for future HG-ESR-NET passes |
+| Tahap 5 — tests | JVM unit tests for the curve, gamma, .cube, profile and queue engines (`kotlinx-coroutines-test` 1.11.0 virtual time), wired into the staged CI workflow as a scoped `testDebugUnitTest` step |
+| UI | `pipeline.PipelineStudioActivity` — profile import/export, .cube import, lens scope picker, live queue monitor, provenance readout; manifest entry + 'Pipeline studio' launcher shortcut; version 1.48.3-dev3 (code 83) |
+
+Data flow (§30): picked image → staged inbox copy → `JobSpec` → queue
+(Dispatchers.Default) → validate → tone LUT → saturation → .cube LUT →
+gamma → JPEG q95 (new file) → provenance JSON. Dependencies added:
+kotlinx-serialization-json **1.13.0** + the serialization compiler plugin
+**2.5.0** (versioned profiles), kotlinx-coroutines-test **1.11.0**
+(tests). Wiring fix riding along: the take-photo widget receiver's
+meta-data name is now `android.appwidget.provider` (was
+`android.app.widget.provider` with an extra `.app` — with the typo the
+receiver published no AppWidgetProviderInfo, despite the Phase 5 commit
+message claiming the fix had landed).
+
 ## Workflows (`_docs/workflows/`) — repo rule: workflow files live in `_docs/`
 
 Workflow files live in `_docs/workflows/` (owner mandate — the standard
@@ -394,6 +431,11 @@ one small non-bot push runs CI on the fixed head) is documented in
 - [x] Phase 5: Live intelligence — LiteRT 2.5.0 (CompiledModel API)
       scene classifier + LiveMeter/FocusPeaking/CaptureAdvisor engines +
       live studio screen (`net.sourceforge.opencamera.live`).
+- [x] Phase 6: post-capture pipeline — AGC/LMC roadmap Tahap 1-5
+      (versioned .pcprofile profiles, tone/gamma curve + .cube LUT color
+      stage, coroutine job queue, provenance records, pipeline studio
+      screen, JVM unit tests) — see the Phase 6 section above and
+      `_docs/ROADMAP_AGC_LMC.md`.
 - [x] Workflows: `_docs/workflows/` is the single source of truth per the
       repo rule; android-build.yml + release.yml ACTIVE in
       `.github/workflows/` since 2026-12-26 02:46 (mirrors kept in sync).
@@ -402,6 +444,9 @@ one small non-bot push runs CI on the fixed head) is documented in
       `_docs/patches/0001-fix-retriever-release-ioexception.patch` as
       commit `2f856b9a`); CI green on `ff5e834b` (~05:00 UTC) — first
       green build since Phase 1.
+- [ ] Re-apply the staged `_docs/workflows/android-build.yml` to the
+      active copy: it now also runs the scoped pipeline unit tests
+      (`testDebugUnitTest --tests net.sourceforge.opencamera.pipeline.*`).
 - [ ] Migrate the RenderScript HDR / noise-reduction / panorama pipeline
       (deprecated since API 31) to `RenderEffect` / custom GPU shaders —
       this also removes the `llvm-rs-cc`/libncurses5 CI dependency.

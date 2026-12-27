@@ -11,6 +11,12 @@
 #
 # Includes libncurses5/libtinfo5 install for RenderScript compiler
 # (llvm-rs-cc on ubuntu-latest).
+#
+# Phase 6: also runs the JVM unit tests of the post-capture pipeline
+# packages (testDebugUnitTest scoped to net.sourceforge.opencamera.pipeline.*
+# - the legacy upstream UnitTest.java keeps compiling as part of the test
+# source set but is not executed, so the android.test-era tests cannot
+# destabilize CI).
 
 name: Android build
 
@@ -67,6 +73,9 @@ jobs:
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
+
+      - name: Run pipeline unit tests (JVM)
+        run: ./gradlew testDebugUnitTest --tests "net.sourceforge.opencamera.pipeline.*" --stacktrace
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
