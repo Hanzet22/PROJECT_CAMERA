@@ -74,43 +74,53 @@ class ExtensionModeCatalogTest {
         val all = ExtensionModeCatalog.modes.map { it.mode }.toSet()
         ExtensionModeCatalog.modes.forEach { info ->
             assertEquals(
-                ExtensionModeCatalog.BindPlan.EXTENSION,
-                ExtensionModeCatalog.bindPlanFor(info.key, all)
+                ExtensionModeCatalog.SelectorPlan.EXTENSION_SELECTOR,
+                ExtensionModeCatalog.selectorPlan(info.mode, all)
             )
         }
     }
 
     @Test
-    fun bindPlanFallsBackToBaselineWhenOemLacksTheMode() {
+    fun selectorPlan_missingModesFallBackToBaseline_neverDisabled() {
         ExtensionModeCatalog.modes.forEach { info ->
             assertEquals(
-                ExtensionModeCatalog.BindPlan.BASELINE_FALLBACK,
-                ExtensionModeCatalog.bindPlanFor(info.key, emptySet())
+                ExtensionModeCatalog.SelectorPlan.BASELINE_FALLBACK,
+                ExtensionModeCatalog.selectorPlan(info.mode, emptySet())
             )
-            // Even when every other mode is supported, a missing mode falls
-            // back rather than binding blindly:
+            // Availability set covering every OTHER mode but not this one:
             val others = ExtensionModeCatalog.modes
-                .filter { it.key != info.key }
+                .filter { it.mode != info.mode }
                 .map { it.mode }
                 .toSet()
             assertEquals(
-                ExtensionModeCatalog.BindPlan.BASELINE_FALLBACK,
-                ExtensionModeCatalog.bindPlanFor(info.key, others)
+                ExtensionModeCatalog.SelectorPlan.BASELINE_FALLBACK,
+                ExtensionModeCatalog.selectorPlan(info.mode, others)
             )
         }
     }
 
     @Test
-    fun bindPlanDegradesToBaselineForUnknownKeys() {
-        // Unknown keys must never crash the studio: the safe answer is the
-        // baseline selector, not an exception.
+    fun selectorPlan_unknownModesDegradeToBaseline() {
         assertEquals(
-            ExtensionModeCatalog.BindPlan.BASELINE_FALLBACK,
-            ExtensionModeCatalog.bindPlanFor("nope", setOf(1, 2, 3, 4, 5))
+            ExtensionModeCatalog.SelectorPlan.BASELINE_FALLBACK,
+            ExtensionModeCatalog.selectorPlan(
+                ExtensionModeCatalog.MODE_NONE,
+                setOf(0, 1, 2, 3, 4, 5)
+            )
         )
         assertEquals(
-            ExtensionModeCatalog.BindPlan.BASELINE_FALLBACK,
-            ExtensionModeCatalog.bindPlanFor("", emptySet())
+            ExtensionModeCatalog.SelectorPlan.BASELINE_FALLBACK,
+            ExtensionModeCatalog.selectorPlan(
+                ExtensionModeCatalog.MODE_FACE_RETOUCH,
+                setOf(0, 1, 2, 3, 4, 5)
+            )
+        )
+        assertEquals(
+            ExtensionModeCatalog.SelectorPlan.BASELINE_FALLBACK,
+            ExtensionModeCatalog.selectorPlan(
+                -42,
+                ExtensionModeCatalog.modes.map { it.mode }.toSet()
+            )
         )
     }
 }
