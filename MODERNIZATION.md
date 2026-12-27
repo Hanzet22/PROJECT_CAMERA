@@ -136,8 +136,8 @@ Checked against Google Maven / Maven Central metadata: CameraX 1.7.0,
 Material 1.14.0, lifecycle 2.11.1, coroutines 1.11.0, appcompat 1.8.0,
 exifinterface 1.4.2 and ONNX Runtime 1.32.0 are the newest stable lines
 (alpha/RC lines deliberately excluded); ZXing core bumped 3.5.4 → 3.6.0
-(latest stable, Dec 2026; the `MultiFormatReader` API used by the
-scanner is unchanged).
+(latest stable, Dec 2026; the `MultiFormatReader` API used by the scanner
+is unchanged).
 
 ### CI repair: RenderScript toolchain + real compile errors (2026-12-26)
 
@@ -534,6 +534,79 @@ reviewing the actual pushed diffs against the announced contract:
    manifest (tools theme, portrait, exported, NIGHT_MODE action) and the
    **Night studio** launcher shortcut in `shortcuts.xml`.
 
+## Vendor extensions studio (Phase 9) — CameraX ExtensionsManager (§11 item 6)
+
+New additions under `net.sourceforge.opencamera.tools` + **Vendor
+extensions studio** screen — the OEM vendor extension modes of
+TECHNOLOGY_ANALYSIS.md §11 item 6 ("CameraX Extensions — Mode
+Night/Bokeh OEM di tools terpisah dulu"), implemented on the
+ExtensionsManager API of the CameraX 1.7.0 stack with one new stable
+dependency: `androidx.camera:camera-extensions:1.7.0` (newest stable on
+Google Maven, verified against maven-metadata.xml; 1.8.0-alpha01
+excluded per the stable-only convention). versionCode 86 /
+versionName 1.48.3-dev6.
+
+### Mode catalog (Phase 9a-9b) — `ExtensionModeCatalog` (pure JVM)
+
+- The catalog carries the stable mode metadata: the CameraX
+  `ExtensionMode` ints (mirroring NONE=0, BOKEH=1, HDR=2, NIGHT=3,
+  FACE_RETOUCH=4, AUTO=5 — values verified against the androidx API
+  surface, including the camera-extensions api txt of 1.7.0-rc01), a
+  stable key per mode for the activity's resource mapping, and the
+  studio display order (AUTO, NIGHT, HDR, BOKEH; DEFAULT_MODE = AUTO —
+  the vendor's own judgment is the safest opening state). The class
+  imports NO Android/CameraX classes, so the JVM suite pins it exactly
+  like the Phase 6-8 engine tests.
+- `selectorPlan(mode, oemAvailableModes)` encodes the Phase 9 fallback
+  policy as tested logic: a mode the OEM does not provide is NEVER
+  disabled — the studio binds the baseline camera selector and shows an
+  explicit hint instead; unknown modes degrade the same way instead of
+  crashing.
+- **9 JVM unit tests** under
+  `app/src/test/java/net/sourceforge/opencamera/tools/`:
+  four-mode coverage + display order, the androidx constant mirror (the
+  real `ExtensionMode` constants load fine on the JVM test classpath),
+  unique ints/keys, round trips, null rejections (NONE and FACE_RETOUCH
+  are deliberately outside the Phase 9 set), DEFAULT_MODE resolution and
+  the three selectorPlan behaviors (available → EXTENSION_SELECTOR,
+  missing → BASELINE_FALLBACK, unknown → BASELINE_FALLBACK).
+
+### Extensions studio (Phase 9c-9d) — `ExtensionsStudioActivity`
+
+- Live CameraX preview + mode cards built IN CODE from
+  `ExtensionModeCatalog.modes` (title, description, per-card status
+  line), so the UI can never drift from the tested catalog; the
+  activity maps the stable keys to the new `pc_ext_*` resources
+  (resources stay out of the catalog to keep it JVM-pure).
+- Startup: camera permission (reuses `android.permission.CAMERA` — no
+  new permission) → `ProcessCameraProvider` →
+  `ExtensionsManager.getInstanceAsync` → `isExtensionAvailable` per
+  mode on the back camera → per-card "OEM available" / "OEM missing →
+  standard camera" labels → the default mode (AUTO) binds. Top status
+  line: "Vendor support: N of 4 modes · active: <mode> (vendor pipeline
+  | standard camera)".
+- Tapping a mode rebinds Preview + ImageCapture through
+  `getExtensionEnabledCameraSelector`, so the OEM pipeline renders in
+  the viewfinder AND lands in the saved JPEG. Fallback policy in
+  action: an unavailable mode binds the baseline selector with an
+  explicit toast; a vendor selector that fails at bind time
+  (availability raced against capability) degrades to baseline with the
+  reason shown.
+- Capture: ImageCapture JPEG q95 to MediaStore (Pictures/ProjectCamera,
+  `EXT_` prefix, API 29+ scoped storage) and share via ACTION_SEND —
+  the same flow as the Phase 3-8 studios.
+- Wiring (Phase 9d): manifest entry + `EXTENSIONS` intent action,
+  launcher shortcut **Vendor extensions** (`pc_shortcut_extensions`),
+  `activity_extensions.xml` (pc_tools palette). A wiring-reproduction
+  slip (the Phase 1 exported-mandatory comment dropped from the
+  manifest) was caught by the post-push diff verification and restored
+  in the same phase — the Phase 3/8 lesson held.
+- The staged CI workflow copy now runs the scoped JVM test step with
+  `net.sourceforge.opencamera.tools.*` added; the matching ACTIVE-copy
+  re-apply was rejected again (403 — the documented workflows-permission
+  revocation), so activation rides the manual copy step or the pending
+  dev/modernize → master sync PR (see Workflows below).
+
 ## Workflows (`_docs/workflows/`) — repo rule: workflow files live in `_docs/`
 
 Workflow files live in `_docs/workflows/` (owner mandate — the standard
@@ -547,13 +620,15 @@ active**:
 
 - `_docs/workflows/android-build.yml` — mirror of the ACTIVE CI workflow
   (including the libncurses5/libtinfo5 install step that fixed
-  `:app:compileDebugRenderscript` on ubuntu-latest). Phase 8 note: the
+  `:app:compileDebugRenderscript` on ubuntu-latest). Phase 8-9 note: the
   scoped test step in the STAGED copy now also covers
-  `net.sourceforge.opencamera.night.*` (the 41 Phase 8 tests) alongside
-  `pipeline.*` and `hdrplus.*`; the 2026-12-27 re-apply attempt to the
-  ACTIVE copy was rejected again (403 — workflows permission still
-  revoked), so the active copy keeps building without the JVM test step
-  until the manual copy step lands it;
+  `net.sourceforge.opencamera.night.*` (the 41 Phase 8 tests) and
+  `net.sourceforge.opencamera.tools.*` (the 9 Phase 9 catalog tests)
+  alongside `pipeline.*` and `hdrplus.*`; the 2026-12-27 re-apply
+  attempts to the ACTIVE copy were rejected again (403 — workflows
+  permission still revoked, including from the Phase 9 branch), so the
+  active copy keeps building without the JVM test step until the manual
+  copy step or the dev/modernize sync PR lands it;
 - `_docs/workflows/release.yml` — mirror of the ACTIVE tag-driven
   release workflow (assembleDebug + assembleRelease → artifacts →
   GitHub Release via softprops/action-gh-release@v2);
@@ -644,6 +719,11 @@ one small non-bot push runs CI on the fixed head) is documented in
       dark-frame subtraction + tone map around the unchanged align/merge
       core, 41 JVM unit tests, no new dependencies) + night studio
       screen — the Night Mode row of TECHNOLOGY_ANALYSIS.md §3.
+- [x] Phase 9: vendor extensions studio — CameraX ExtensionsManager OEM
+      Night/Bokeh/HDR/Auto modes with an explicit baseline fallback
+      (`tools.ExtensionModeCatalog` pure-Kotlin catalog + 9 JVM unit
+      tests + `tools.ExtensionsStudioActivity`; §11 item 6 of
+      TECHNOLOGY_ANALYSIS.md).
 - [x] Workflows: `_docs/workflows/` is the single source of truth per the
       repo rule; android-build.yml + release.yml ACTIVE in
       `.github/workflows/` since 2026-12-26 02:46 (mirrors kept in sync).
@@ -654,13 +734,16 @@ one small non-bot push runs CI on the fixed head) is documented in
       green build since Phase 1.
 - [ ] Re-apply the staged `_docs/workflows/android-build.yml` to the
       active copy: it now also runs the scoped JVM unit tests of the
-      pipeline, hdrplus AND night packages (`testDebugUnitTest --tests
-      net.sourceforge.opencamera.pipeline.* --tests
+      pipeline, hdrplus, night AND tools packages (`testDebugUnitTest
+      --tests net.sourceforge.opencamera.pipeline.* --tests
       net.sourceforge.opencamera.hdrplus.* --tests
-      net.sourceforge.opencamera.night.*`). The 2026-12-27 sync attempt
-      was rejected again (403 — the integration token's workflows
-      permission is still revoked); the staged copy remains the pending
-      activation per `_docs/workflows/README.md`.
+      net.sourceforge.opencamera.night.* --tests
+      net.sourceforge.opencamera.tools.*`). The 2026-12-27 sync attempts
+      — including the one from the Phase 9 branch itself — were rejected
+      again (403 — the integration token's workflows permission is still
+      revoked); the staged copy remains the pending activation per
+      `_docs/workflows/README.md`, and the dev/modernize sync PR carries
+      the last manually-pushed active-copy update (night filters).
 - [ ] Migrate the RenderScript HDR / noise-reduction / panorama pipeline
       (deprecated since API 31) to `RenderEffect` / custom GPU shaders —
       this also removes the `llvm-rs-cc`/libncurses5 CI dependency.
