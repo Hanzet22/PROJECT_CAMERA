@@ -1,5 +1,6 @@
 apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
+apply plugin: 'org.jetbrains.kotlin.plugin.serialization'
 
 // PROJECT_CAMERA (fork of Open Camera 1.48.3 by Mark Harman, GPLv3+)
 //
@@ -44,6 +45,45 @@ apply plugin: 'org.jetbrains.kotlin.android'
 //   memory-map models out of assets/models/ as-is. minSdk 29 satisfies
 //   the minSdk 24 the 2.x AARs declare.
 //
+// Phase 6 notes:
+// - kotlinx-serialization-json 1.13.0 (newest stable on Maven Central,
+//   verified against maven-metadata.xml; built on Kotlin 2.4.10, which
+//   the 2.5.0 compiler consumes forward-compatibly) serializes the
+//   versioned .pcprofile documents of the pipeline stack
+//   (net.sourceforge.opencamera.pipeline.profile). The serialization
+//   compiler plugin rides the same 2.5.0 toolchain version.
+// - kotlinx-coroutines-test 1.11.0 (test-only) rides the same stable
+//   coroutines line as coroutines-android 1.11.0 (1.12 is still rc01) for
+//   the virtual-time ProcessingJobQueueTest.
+//
+// Phase 7 notes:
+// - No new dependencies: the HDR+ burst engine
+//   (net.sourceforge.opencamera.hdrplus) is pure Kotlin on the JVM-facing
+//   stdlib (exposure bracket planner, Gaussian pyramid alignment, robust
+//   linear-light merge), and the studio reuses the existing AndroidX /
+//   photo-picker / coroutines / exifinterface stack.
+//
+// Phase 8 notes:
+// - No new dependencies: the Night Sight-style night engine
+//   (net.sourceforge.opencamera.night) composes the Phase 7 HDR+ burst
+//   engine - NightPlanner (scene metering -> gain/stack/dark-frame plan),
+//   DarkFrameSubtractor (linear-light subtraction + hot-pixel
+//   replacement) and NightToneMap (gain -> shadow lift -> highlight
+//   shoulder) around the UNCHANGED HdrPlusPipeline align/merge core.
+//   The studio reuses the same AndroidX photo-picker / coroutines /
+//   exifinterface stack.
+//
+// Phase 9 notes:
+// - androidx.camera:camera-extensions:1.7.0 (the same newest-stable
+//   CameraX 1.7.0 line verified in the 2026-12-26 dependency pass;
+//   1.8.0-alpha01 exists upstream and is excluded per the stable-only
+//   convention) powers the vendor extensions studio
+//   (net.sourceforge.opencamera.tools.ExtensionsStudioActivity): OEM
+//   Night / Bokeh / HDR / Auto modes through
+//   ExtensionsManager.getExtensionEnabledCameraSelector with an explicit
+//   baseline fallback when the vendor implementation is missing
+//   (TECHNOLOGY_ANALYSIS.md §11 item 6).
+//
 // Dependency verification pass (2026-12-26, metadata checked against
 // Google Maven / Maven Central):
 // - CameraX 1.7.0, Material 1.14.0, lifecycle 2.11.1, coroutines 1.11.0,
@@ -61,8 +101,8 @@ android {
         applicationId 'com.hanzet22.projectcamera'
         minSdk 29
         targetSdk 36
-        versionCode 82
-        versionName '1.48.3-dev2'
+        versionCode 86
+        versionName '1.48.3-dev6'
 
         renderscriptTargetApi 21
 
@@ -128,6 +168,12 @@ dependencies {
     implementation 'androidx.camera:camera-camera2:1.7.0'
     implementation 'androidx.camera:camera-lifecycle:1.7.0'
     implementation 'androidx.camera:camera-view:1.7.0'
+
+    // Phase 9: CameraX vendor extensions (OEM Night/Bokeh/HDR/Auto) for
+    // the vendor extensions studio (tools.ExtensionsStudioActivity) -
+    // same 1.7.0 stable line as the rest of the CameraX stack
+    implementation 'androidx.camera:camera-extensions:1.7.0'
+
     implementation 'com.google.zxing:core:3.6.0'
 
     // Phase 3b: HG-ESR-NET on-device reconstruction engine (ONNX Runtime)
@@ -138,5 +184,11 @@ dependencies {
     // (see net.sourceforge.opencamera.live.SceneClassifier)
     implementation 'com.google.ai.edge.litert:litert:2.5.0'
 
+    // Phase 6: versioned processing profile documents (.pcprofile) for the
+    // post-capture pipeline studio (net.sourceforge.opencamera.pipeline)
+    implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0'
+
     testImplementation 'junit:junit:4.13.2'
+    // Phase 6e: virtual-time tests for the coroutine job queue
+    testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0'
 }
