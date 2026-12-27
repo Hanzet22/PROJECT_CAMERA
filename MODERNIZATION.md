@@ -425,6 +425,115 @@ any Google code and **no new dependencies**:
   scoped CI test step extended to `net.sourceforge.opencamera.hdrplus.*`.
   Version 1.48.3-dev4 (code 84).
 
+## Night mode multi-frame (Phase 8) — Night Sight-style merge on the Phase 7 engine
+
+New package `net.sourceforge.opencamera.night` + **Night studio** screen
+— the Night Sight-style multi-frame merge of TECHNOLOGY_ANALYSIS.md §3's
+high-priority table ("Night Mode (multi-frame) — Belum (fondasi Phase 7
+bisa dipakai ulang)"), built ON the Phase 7 HDR+ engine instead of
+re-implementing it — pure Kotlin, **no new dependencies**:
+
+### Engine (Phase 8a) — pure JVM
+
+- `NightPlanner`: the Night-mode counterpart of the Phase 7
+  `ExposureBracketPlanner` — that one plans what to SHOOT against device
+  limits; this one plans what to DO with frames that were already shot.
+  `measureScene`/`measureMotion` derive deterministic statistics off
+  downscaled luma planes (bounded percentile sampling, mean accumulated
+  in double — a float sum drifted ~1e-5 over thousands of samples and
+  was caught by the local test sweep). `plan()` decides (a) the target
+  gain in stops from the P50 mid-tone request
+  `log2(decode(target)/decode(p50))` (default target 0.35 display luma),
+  capped by `maxGainStops` (5.0) AND by the highlight cap
+  `log2(decode(0.95)/decode(p95))` so a lamp in the frame limits the
+  amplification instead of clipping (`highlightLimited` flag), (b) the
+  stack length through a motion ladder (HIGH motion ≥ 0.12 → 4 frames,
+  MODERATE ≥ 0.06 → 8, LOW → the darkness cap; bright scenes
+  (gain ≤ 1 stop) never stack more than 4), (c) the dark-frame
+  recommendation (only when the gain ≥ 2.5 stops makes the noise-floor
+  removal worth it), plus an estimated merged sigma
+  `2^(gain/2)/sqrt(N-1)` advisory.
+- `DarkFrameSubtractor`: dark-frame subtraction in **linear light**
+  (canonical sRGB LUT, self-contained like Phase 6 `GammaCurve` / Phase 7
+  `BurstMerger`) with **hot-pixel replacement**: coordinates where the
+  DARK frame exceeds the threshold (linear 0.5) are corrected in BOTH
+  images (mean of non-hot 4-neighbors) before the subtraction, so a hot
+  spot becomes the surrounding level instead of a black hole; hot
+  clusters fall back to their own values. Inputs never mutated; the
+  result clamps at zero.
+- `NightToneMap`: the planned positive gain applied ONCE on the merged
+  output, in linear light, documented order (gain → shadow lift →
+  highlight shoulder). The shoulder engages only when the gain actually
+  pushes (gain > 1): at gain ≤ 1 no value can exceed the sRGB range, so
+  the map is the exact sRGB identity apart from the lift — a zero-gain
+  run stays a clean round trip (caught by the local test sweep). Even an
+  over-planned gain never clips: the smoothstep shoulder saturates at
+  white, monotonic by construction; the shadow-lift slope stays positive
+  up to the validator cap 0.45.
+- `NightPipeline`: composition, not re-implementation — frame selection
+  (first `plan.useFrameCount` frames, the motion ladder's verdict) →
+  dark-frame subtraction in each frame's OWN exposure domain (before any
+  normalization; dark current is a property of the capture settings) →
+  the Phase 7 `HdrPlusPipeline` unchanged (EV normalization, pyramid
+  alignment, robust Wiener-style merge, per-frame stats) →
+  `NightToneMap` once on the merged output. Progress 0–0.1 dark /
+  0.1–0.85 merge / 0.85–1 tone; cancellation polled per stage;
+  `ToneStats` (mean display luma before/after) for the studio readout.
+- **41 JVM unit tests** under `app/src/test/java/net/sourceforge/opencamera/night/`
+  (NightPlannerTest 16 / NightToneMapTest 8 / DarkFrameSubtractorTest 7 /
+  NightPipelineTest 10): exact gain formula against the canonical sRGB
+  decode, highlight cap binding, motion ladder, frame-count bounds,
+  dark-frame decision, metering helpers, exact sRGB byte round trip,
+  shoulder saturation ladder (176 < 244 ≤ 255 for +1/+2/+4 stops),
+  shadow lift, 256-byte monotonic curve, constant dark-current removal
+  (byte 80 − byte 40 → 69), hot-pixel replacement in BOTH images, clamp
+  at zero, end-to-end merge + selection + cancellation + progress and
+  the temporal-averaging proof. Verified locally with kotlinc 2.5.0 +
+  JUnitCore (**OK, 41 tests**) before pushing.
+
+### Night studio (Phase 8b) — `NightStudioActivity`
+
+- 2–8 night burst frames through the photo picker
+  (`PickMultipleVisualMedia` — zero storage permission) staged as
+  private timestamped copies under `filesDir/night/inbox`; an OPTIONAL
+  dark frame (lens-cap shot of the same burst) stages under
+  `filesDir/night/dark` — originals only ever read (§36).
+- After staging the planner meters the burst on the IO thread: every
+  frame decodes capped at 512 px and downsamples to a ~128 px metering
+  luma feeding `measureScene`/`measureMotion`; the plan readout shows
+  the target gain, the motion-ladder stack length and the dark-frame
+  decision, and the target-brightness SeekBar (20–60% display luma,
+  default 35%) replans instantly from the same stats.
+- EXIF exposure time + ISO derive each frame's EV offset relative to
+  the median gain and its relative noise sigma `2^(-ev/2)` exactly like
+  the Phase 7 studio, so mixed-exposure bursts normalize correctly.
+- Merge runs `NightPipeline` on Dispatchers.Default with cooperative
+  cancellation (`isCancelled = !isActive` + `Job.cancel()`) and live
+  progress; the result renders with plan/tone/per-frame stats; save to
+  MediaStore (Pictures/ProjectCamera, `NIGHT_` prefix, JPEG q95) and
+  share via ACTION_SEND.
+- Wiring: manifest entry + `NIGHT_MODE` intent action, launcher shortcut
+  **Night studio**, 36 `pc_night_*` strings + `pc_shortcut_night`,
+  `activity_night.xml` (pc_tools palette). Version 1.48.3-dev5
+  (code 85). Staged CI test step extended to
+  `net.sourceforge.opencamera.night.*`.
+
+### Phase 8 wiring fixes (2026-12-27)
+
+Two corrections to the Phase 8 wiring commit (e0966ef), both caught by
+reviewing the actual pushed diffs against the announced contract:
+
+1. `pc_tools_strings.xml` was pushed TRUNCATED (content stopped after
+   the entry-point block: every Phase 1-7 string block disappeared, no
+   closing `</resources>`, and the `pc_night_*` block was missing) —
+   restored in cc20672 with all Phase 1-7 blocks verbatim plus the full
+   36-string `pc_night_*` block.
+2. The manifest registration and the launcher shortcut announced in the
+   wiring commit message never landed in the diff (the exact Phase 3
+   failure pattern) — added in b7d3ad3: `NightStudioActivity` in the
+   manifest (tools theme, portrait, exported, NIGHT_MODE action) and the
+   **Night studio** launcher shortcut in `shortcuts.xml`.
+
 ## Workflows (`_docs/workflows/`) — repo rule: workflow files live in `_docs/`
 
 Workflow files live in `_docs/workflows/` (owner mandate — the standard
@@ -438,7 +547,13 @@ active**:
 
 - `_docs/workflows/android-build.yml` — mirror of the ACTIVE CI workflow
   (including the libncurses5/libtinfo5 install step that fixed
-  `:app:compileDebugRenderscript` on ubuntu-latest);
+  `:app:compileDebugRenderscript` on ubuntu-latest). Phase 8 note: the
+  scoped test step in the STAGED copy now also covers
+  `net.sourceforge.opencamera.night.*` (the 41 Phase 8 tests) alongside
+  `pipeline.*` and `hdrplus.*`; the 2026-12-27 re-apply attempt to the
+  ACTIVE copy was rejected again (403 — workflows permission still
+  revoked), so the active copy keeps building without the JVM test step
+  until the manual copy step lands it;
 - `_docs/workflows/release.yml` — mirror of the ACTIVE tag-driven
   release workflow (assembleDebug + assembleRelease → artifacts →
   GitHub Release via softprops/action-gh-release@v2);
@@ -524,6 +639,11 @@ one small non-bot push runs CI on the fixed head) is documented in
       merge (`net.sourceforge.opencamera.hdrplus`, 46 JVM unit tests,
       no new dependencies) + HDR+ burst studio screen — §11 item 3 of
       TECHNOLOGY_ANALYSIS.md.
+- [x] Phase 8: Night mode multi-frame — Night Sight-style merge on the
+      Phase 7 engine (`net.sourceforge.opencamera.night`: planner +
+      dark-frame subtraction + tone map around the unchanged align/merge
+      core, 41 JVM unit tests, no new dependencies) + night studio
+      screen — the Night Mode row of TECHNOLOGY_ANALYSIS.md §3.
 - [x] Workflows: `_docs/workflows/` is the single source of truth per the
       repo rule; android-build.yml + release.yml ACTIVE in
       `.github/workflows/` since 2026-12-26 02:46 (mirrors kept in sync).
@@ -533,10 +653,14 @@ one small non-bot push runs CI on the fixed head) is documented in
       commit `2f856b9a`); CI green on `ff5e834b` (~05:00 UTC) — first
       green build since Phase 1.
 - [ ] Re-apply the staged `_docs/workflows/android-build.yml` to the
-      active copy: it now also runs the scoped JVM unit tests of BOTH the
-      pipeline and the hdrplus packages (`testDebugUnitTest --tests
+      active copy: it now also runs the scoped JVM unit tests of the
+      pipeline, hdrplus AND night packages (`testDebugUnitTest --tests
       net.sourceforge.opencamera.pipeline.* --tests
-      net.sourceforge.opencamera.hdrplus.*`).
+      net.sourceforge.opencamera.hdrplus.* --tests
+      net.sourceforge.opencamera.night.*`). The 2026-12-27 sync attempt
+      was rejected again (403 — the integration token's workflows
+      permission is still revoked); the staged copy remains the pending
+      activation per `_docs/workflows/README.md`.
 - [ ] Migrate the RenderScript HDR / noise-reduction / panorama pipeline
       (deprecated since API 31) to `RenderEffect` / custom GPU shaders —
       this also removes the `llvm-rs-cc`/libncurses5 CI dependency.

@@ -63,6 +63,16 @@ apply plugin: 'org.jetbrains.kotlin.plugin.serialization'
 //   linear-light merge), and the studio reuses the existing AndroidX /
 //   photo-picker / coroutines / exifinterface stack.
 //
+// Phase 8 notes:
+// - No new dependencies: the Night Sight-style night engine
+//   (net.sourceforge.opencamera.night) composes the Phase 7 HDR+ burst
+//   engine - NightPlanner (scene metering -> gain/stack/dark-frame plan),
+//   DarkFrameSubtractor (linear-light subtraction + hot-pixel
+//   replacement) and NightToneMap (gain -> shadow lift -> highlight
+//   shoulder) around the UNCHANGED HdrPlusPipeline align/merge core.
+//   The studio reuses the same AndroidX photo-picker / coroutines /
+//   exifinterface stack.
+//
 // Dependency verification pass (2026-12-26, metadata checked against
 // Google Maven / Maven Central):
 // - CameraX 1.7.0, Material 1.14.0, lifecycle 2.11.1, coroutines 1.11.0,
@@ -80,8 +90,8 @@ android {
         applicationId 'com.hanzet22.projectcamera'
         minSdk 29
         targetSdk 36
-        versionCode 84
-        versionName '1.48.3-dev4'
+        versionCode 85
+        versionName '1.48.3-dev5'
 
         renderscriptTargetApi 21
 

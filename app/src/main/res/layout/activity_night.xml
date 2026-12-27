@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PROJECT_CAMERA Phase 8: night studio (Night Sight-style multi-frame
+     merge: dark-frame subtraction -> Phase 7 robust alignment + merge ->
+     night tone map). Dark Material 3 tools styling, same palette as the
+     Phase 2-7 studios. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/pc_tools_bg"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:id="@+id/text_night_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/pc_tools_text_secondary"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btn_night_pick"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/pc_night_pick" />
+
+        <TextView
+            android:id="@+id/text_night_frames"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/pc_tools_text_secondary"
+            android:textIsSelectable="true"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btn_night_pick_dark"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/pc_night_pick_dark" />
+
+        <Button
+            android:id="@+id/btn_night_clear_dark"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/pc_night_clear_dark" />
+
+        <TextView
+            android:id="@+id/label_night_target"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textColor="@color/pc_tools_text_primary"
+            android:textSize="14sp" />
+
+        <SeekBar
+            android:id="@+id/seek_night_target"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="40"
+            android:progress="15" />
+
+        <TextView
+            android:id="@+id/text_night_plan"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/pc_tools_text_secondary"
+            android:textIsSelectable="true"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btn_night_merge"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/pc_night_merge" />
+
+        <Button
+            android:id="@+id/btn_night_cancel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/pc_night_cancel_merge" />
+
+        <TextView
+            android:id="@+id/label_night_preview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/pc_night_preview_label"
+            android:textColor="@color/pc_tools_text_primary"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/image_night_preview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:adjustViewBounds="true"
+            android:contentDescription="@string/pc_night_preview_label"
+            android:scaleType="fitCenter" />
+
+        <TextView
+            android:id="@+id/text_night_stats"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/pc_tools_text_secondary"
+            android:textIsSelectable="true"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btn_night_save"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/pc_night_save" />
+
+        <Button
+            android:id="@+id/btn_night_share"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/pc_night_share" />
+    </LinearLayout>
+</ScrollView>
