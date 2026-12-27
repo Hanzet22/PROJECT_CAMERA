@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PROJECT_CAMERA Phase 1/2/3/4/5: strings for the new tools (QR scanner,
-     sensor inspector, reconstruction studio, GCam studio, live intelligence)
-     and their entry points. All names are prefixed with pc_ to avoid
-     clashing with the upstream Open Camera strings.xml. -->
+<!-- PROJECT_CAMERA Phase 1-9: strings for the new tools (QR scanner,
+     sensor inspector, reconstruction studio, GCam studio, live intelligence,
+     pipeline studio, HDR+ burst studio, night studio, vendor extensions
+     studio) and their entry points. All names are prefixed with pc_ to
+     avoid clashing with the upstream Open Camera strings.xml. -->
 <resources>
     <!-- Entry points -->
     <string name="pc_shortcut_scan_code">Scan QR / barcode</string>
@@ -10,6 +11,10 @@
     <string name="pc_shortcut_reconstruction">Reconstruction studio</string>
     <string name="pc_shortcut_gcam">GCam studio</string>
     <string name="pc_shortcut_live">Live intelligence</string>
+    <string name="pc_shortcut_pipeline">Pipeline studio</string>
+    <string name="pc_shortcut_hdrplus">HDR+ burst studio</string>
+    <string name="pc_shortcut_night">Night studio</string>
+    <string name="pc_shortcut_extensions">Vendor extensions</string>
     <string name="pc_tile_scan_code">Scan code</string>
 
     <!-- QR / barcode scanner -->
@@ -131,4 +136,135 @@
     <string name="pc_live_advice_motion">Motion energy %1$s — hold steady and raise shutter speed</string>
     <string name="pc_live_advice_flicker">Luma oscillation detected — lock shutter to 1/50 s or 1/100 s</string>
     <string name="pc_live_advice_scene">Scene insight: %1$s (%2$s confidence)</string>
+
+    <!-- Pipeline studio (Phase 6): post-capture processing stack -->
+    <string name="pc_pipe_title">Pipeline studio</string>
+    <string name="pc_pipe_status_fmt">Profiles: %1$d · LUTs: %2$d · active jobs: %3$d</string>
+    <string name="pc_pipe_profile_label">Profiles (versioned .pcprofile documents)</string>
+    <string name="pc_pipe_import_profile">Import profile JSON</string>
+    <string name="pc_pipe_import_lut">Import LUT (.cube)</string>
+    <string name="pc_pipe_pick_input">Pick image to process</string>
+    <string name="pc_pipe_enqueue">Queue color grade</string>
+    <string name="pc_pipe_cancel_active">Cancel active job</string>
+    <string name="pc_pipe_clear_finished">Clear finished jobs</string>
+    <string name="pc_pipe_export_profile">Export active profile JSON</string>
+    <string name="pc_pipe_jobs_label">Post-capture job queue</string>
+    <string name="pc_pipe_jobs_empty">No jobs queued yet</string>
+    <string name="pc_pipe_job_line">%1$s · %2$s · %3$s</string>
+    <string name="pc_pipe_state_queued">waiting</string>
+    <string name="pc_pipe_state_running">%1$d%% · %2$s</string>
+    <string name="pc_pipe_state_cancelled">cancelled by user</string>
+    <string name="pc_pipe_records_label">Latest provenance record</string>
+    <string name="pc_pipe_records_empty">No provenance records yet</string>
+    <string name="pc_pipe_record_line">job %1$s · %2$s · %3$d ms · out %4$s</string>
+    <string name="pc_pipe_profile_detail_fmt">%1$s · schema v%2$d · curve %3$d pt · gamma %4$s · LUT %5$s · sat %6$s</string>
+    <string name="pc_pipe_profile_scope_fmt">%1$s — %2$d per-lens override(s): %3$s</string>
+    <string name="pc_pipe_scope_global">Global stage</string>
+    <string name="pc_pipe_scope_lens">Lens %1$s</string>
+    <string name="pc_pipe_scope_inherited">inherits the global stage</string>
+    <string name="pc_pipe_scope_overridden">override active for this lens</string>
+    <string name="pc_pipe_imported">Imported %1$s</string>
+    <string name="pc_pipe_import_failed">Import failed: %1$s</string>
+    <string name="pc_pipe_exported">Profile exported to %1$s</string>
+    <string name="pc_pipe_lut_saved">LUT saved: %1$s</string>
+    <string name="pc_pipe_invalid_cube">Not a valid .cube file: %1$s</string>
+    <string name="pc_pipe_queued">Queued job %1$s</string>
+    <string name="pc_pipe_no_profile">Select a profile first</string>
+    <string name="pc_pipe_no_input">Pick an image first</string>
+    <string name="pc_pipe_error">Pipeline error: %1$s</string>
+
+    <!-- HDR+ burst studio (Phase 7): multi-frame exposure bracket merge
+         (EV normalization -> coarse-to-fine alignment -> robust weighted
+         merge in linear light; TECHNOLOGY_ANALYSIS.md §11 item 3) -->
+    <string name="pc_hdr_title">HDR+ burst studio</string>
+    <string name="pc_hdr_pick">Pick burst frames (2–8 images)</string>
+    <string name="pc_hdr_status_fmt">%1$d burst frame(s) staged</string>
+    <string name="pc_hdr_frames_fmt">%1$d frame(s) staged · reference = frame closest to 0 EV</string>
+    <string name="pc_hdr_frame_line">%1$s · %2$s · ISO %3$s · %4$s</string>
+    <string name="pc_hdr_frame_gain">%1$s EV vs median</string>
+    <string name="pc_hdr_frame_unknown">exposure metadata unavailable (treated as base EV)</string>
+    <string name="pc_hdr_merge">Merge burst (align + weighted merge)</string>
+    <string name="pc_hdr_cancel_merge">Cancel merge</string>
+    <string name="pc_hdr_need_more">Pick at least %1$d burst frames</string>
+    <string name="pc_hdr_running">Merging… %1$d%%</string>
+    <string name="pc_hdr_done">Merged %1$d frames · %2$d×%3$d · %4$d ms</string>
+    <string name="pc_hdr_preview_label">Merged burst result</string>
+    <string name="pc_hdr_result_caption">Merged in %1$d ms — per-frame alignment:</string>
+    <string name="pc_hdr_stat_line">frame #%1$d: EV %2$s · shift %3$s px · robustness %4$d%% · dropped %5$d%%</string>
+    <string name="pc_hdr_save">Save</string>
+    <string name="pc_hdr_share">Share result</string>
+    <string name="pc_hdr_no_input">Merge a burst first</string>
+    <string name="pc_hdr_saved">Saved to Pictures/ProjectCamera</string>
+    <string name="pc_hdr_not_an_image">Not a decodable image: %1$s</string>
+    <string name="pc_hdr_error">HDR+ merge failed: %1$s</string>
+    <string name="pc_hdr_cancelled">HDR+ merge cancelled</string>
+
+    <!-- Night studio (Phase 8): Night Sight-style multi-frame merge
+         (dark-frame subtraction -> Phase 7 robust alignment + merge ->
+         night tone map; TECHNOLOGY_ANALYSIS.md §3 Night Mode) -->
+    <string name="pc_night_title">Night studio (Night Sight style)</string>
+    <string name="pc_night_pick">Pick night burst frames (2–8 images)</string>
+    <string name="pc_night_pick_dark">Pick dark frame (optional lens-cap shot)</string>
+    <string name="pc_night_clear_dark">Remove dark frame</string>
+    <string name="pc_night_status_fmt">%1$d frame(s) staged · dark frame: %2$s</string>
+    <string name="pc_night_dark_loaded">Dark frame: %1$s</string>
+    <string name="pc_night_dark_on">loaded</string>
+    <string name="pc_night_dark_off">none</string>
+    <string name="pc_night_target_label">Target brightness (P50): %1$d%%</string>
+    <string name="pc_night_plan_fmt">Night plan: +%1$s EV · use %2$d of %3$d frame(s) · motion %4$s · dark frame %5$s</string>
+    <string name="pc_night_motion_low">low</string>
+    <string name="pc_night_motion_moderate">moderate</string>
+    <string name="pc_night_motion_high">high</string>
+    <string name="pc_night_highlight_limited">Gain limited by highlights (P95)</string>
+    <string name="pc_night_frames_fmt">%1$d frame(s) staged · reference = frame closest to 0 EV</string>
+    <string name="pc_night_frame_line">%1$s · %2$s · ISO %3$s · %4$s</string>
+    <string name="pc_night_frame_gain">%1$s EV vs median</string>
+    <string name="pc_night_frame_unknown">exposure metadata unavailable (treated as base EV)</string>
+    <string name="pc_night_merge">Merge night burst (align + merge + brighten)</string>
+    <string name="pc_night_cancel_merge">Cancel merge</string>
+    <string name="pc_night_need_more">Pick at least %1$d night frames</string>
+    <string name="pc_night_no_plan">No plan yet — pick frames first</string>
+    <string name="pc_night_running">Night merging… %1$d%%</string>
+    <string name="pc_night_done">Night merged %1$d frames · %2$d×%3$d · %4$d ms</string>
+    <string name="pc_night_preview_label">Night merge result</string>
+    <string name="pc_night_result_caption">Night merged in %1$d ms — plan +%2$s EV · luma %3$s → %4$s</string>
+    <string name="pc_night_dark_applied">Dark frame subtracted (fixed-pattern noise + hot pixels)</string>
+    <string name="pc_night_stat_line">frame #%1$d: EV %2$s · shift %3$s px · robustness %4$d%% · dropped %5$d%%</string>
+    <string name="pc_night_save">Save</string>
+    <string name="pc_night_share">Share result</string>
+    <string name="pc_night_no_input">Merge a night burst first</string>
+    <string name="pc_night_saved">Saved to Pictures/ProjectCamera</string>
+    <string name="pc_night_not_an_image">Not a decodable image: %1$s</string>
+    <string name="pc_night_error">Night merge failed: %1$s</string>
+    <string name="pc_night_cancelled">Night merge cancelled</string>
+
+    <!-- Vendor extensions studio (Phase 9): CameraX ExtensionsManager -
+         OEM Night/Bokeh/HDR/Auto vendor pipelines with an explicit
+         baseline fallback (TECHNOLOGY_ANALYSIS.md §11 item 6) -->
+    <string name="pc_ext_title">Vendor extensions studio</string>
+    <string name="pc_ext_status_querying">Checking vendor extension support…</string>
+    <string name="pc_ext_status_ready_fmt">Vendor support: %1$d of %2$d modes · active: %3$s (%4$s)</string>
+    <string name="pc_ext_status_no_extensions">ExtensionsManager unavailable — every mode captures with the standard camera</string>
+    <string name="pc_ext_active_extension">vendor pipeline</string>
+    <string name="pc_ext_active_baseline">standard camera</string>
+    <string name="pc_ext_fallback_notice_fmt">%1$s is not provided by this vendor — captured with the standard camera instead</string>
+    <string name="pc_ext_bind_failed_fmt">%1$s failed to activate (%2$s) — standard camera used instead</string>
+    <string name="pc_ext_mode_auto">Auto</string>
+    <string name="pc_ext_mode_night">Night</string>
+    <string name="pc_ext_mode_hdr">HDR</string>
+    <string name="pc_ext_mode_bokeh">Bokeh</string>
+    <string name="pc_ext_desc_auto">Vendor automatic enhancement</string>
+    <string name="pc_ext_desc_night">Vendor low-light pipeline (compare: night studio)</string>
+    <string name="pc_ext_desc_hdr">Vendor high-dynamic-range pipeline</string>
+    <string name="pc_ext_desc_bokeh">Vendor portrait / depth-of-field pipeline</string>
+    <string name="pc_ext_available">OEM available</string>
+    <string name="pc_ext_unavailable">OEM missing → standard camera</string>
+    <string name="pc_ext_capture">Capture</string>
+    <string name="pc_ext_capturing">Capturing…</string>
+    <string name="pc_ext_saved">Saved to Pictures/ProjectCamera</string>
+    <string name="pc_ext_share">Share result</string>
+    <string name="pc_ext_no_input">Capture a photo first</string>
+    <string name="pc_ext_error_fmt">Capture failed: %1$s</string>
+    <string name="pc_ext_permission_denied">Camera permission is required for the vendor extensions studio.</string>
+    <string name="pc_ext_no_camera">Unable to start the camera for the vendor extensions studio.</string>
 </resources>
