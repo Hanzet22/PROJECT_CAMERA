@@ -4,11 +4,11 @@ Folder ini adalah **rumah resmi** semua file workflow repo ini, sesuai
 aturan yang ditetapkan pemilik repo: *file workflow ditaruh di `_docs`,
 bukan di `.github/workflows/`*.
 
-## Status saat ini (26 Desember 2026, diperbarui ~08:20 UTC)
+## Status saat ini (27 Desember 2026, diperbarui ~05:15 UTC)
 
 | File | Fungsi | Status |
 | --- | --- | --- |
-| `android-build.yml` | Build debug APK di setiap push/PR (ubuntu-latest, Temurin JDK 17, cache Gradle) + **install `libncurses5`/`libtinfo5`** untuk compiler RenderScript | **Aktif** — salinan berjalan di `.github/workflows/android-build.yml`; file di sini = salinan identik (source of truth) |
+| `android-build.yml` | Build debug APK di setiap push/PR (ubuntu-latest, Temurin JDK 17, cache Gradle) + **install `libncurses5`/`libtinfo5`** untuk compiler RenderScript + **test step JVM ter-scoped** (`pipeline.*` + `hdrplus.*` + `night.*` sejak Phase 8) | **Aktif** — salinan berjalan di `.github/workflows/android-build.yml`; file di sini = source of truth. CATATAN Phase 8: salinan aktif belum berisi test step (upaya re-apply 27 Des ditolak 403 — izin workflows masih dicabut), jadi CI aktif baru menjalankan `assembleDebug` tanpa test JVM sampai re-apply manual berhasil |
 | `release.yml` | Build debug+release APK saat tag `v*` di-push, upload artifact, publish **GitHub Release** | **Aktif** — salinan berjalan di `.github/workflows/release.yml`; file di sini = salinan identik (source of truth) |
 | `apply-patches.yml` | Menerapkan patch yang di-stage di `_docs/patches/*.patch` ke branch, lalu commit otomatis sebagai `github-actions[bot]` (payload patch, untuk perubahan besar yang tidak mungkin dikirim file-per-file lewat API). **Per-patch idempoten**: patch yang sudah ter-apply dilewati dengan pesan, jadi patch historis boleh tetap tinggal di folder | **Aktif** — di-sync ke `.github/workflows/apply-patches.yml` (26 Des 04:37 UTC); runner pertama sukses 04:44 UTC dan menerapkan patch `0001` |
 
@@ -28,6 +28,13 @@ yang identik dengan run hijau 04:58 — diniaya **flake lingkungan**
 (jaringan apt/curl pada langkah fallback ncurses adalah kandidat
 utama), bukan masalah sumber. Re-run mengklarifikasinya; bila berulang
 konsisten pada merge-ref saja, baru dianggap isu sistematis.
+
+**Phase 8 (27 Des ~05:11 UTC)**: run merge-ref PR #4 mati di ~58 s —
+pola yang sama dengan flake 26 Des (terlalu cepat untuk mencapai
+kompilasi Kotlin di cache hangat; audit sumber menyatakan strings,
+manifest, shortcuts, layout dan build.gradle lengkap dan valid). Re-run
+dipicu oleh push dokumen ini; bila gagal lagi di titik yang sama, baru
+investasi log.
 
 Rangkaian yang membawa CI dari merah ke hijau (26 Des):
 
@@ -82,6 +89,12 @@ Tercatat juga di `_docs/patches/README.md`.
 - 26 Des 2026 (08:16 UTC) — re-verifikasi hijau di head `0838beec`
   (push-ref); satu run merge-ref flake di ~44 s (sumber identik) —
   diniaya flake lingkungan, re-run untuk konfirmasi.
+- 27 Des 2026 (~04:59 UTC) — Phase 8: staged `android-build.yml`
+  diperbarui (test step + `night.*`); upaya re-apply ke salinan aktif
+  di commit yang sama ditolak 403 (izin workflows dicabut), staging
+  tetap jadi source of truth menunggu aktivasi manual.
+- 27 Des 2026 (~05:11 UTC) — run merge-ref PR #4 mati di ~58 s;
+  pola flake 26 Des, re-run dipicu push README ini.
 
 Konvensi tetap berlaku: **edit workflow di folder ini dulu** (source of
 truth), lalu sinkronkan salinan aktifnya ke `.github/workflows/`
