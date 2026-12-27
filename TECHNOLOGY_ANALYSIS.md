@@ -4,7 +4,7 @@
 > Analisis teknologi dan fitur yang bagus untuk pengembangan PROJECT_CAMERA.
 > Referensi utama: **LMC 8.4** (Hasli), **AGC** (BigKaka), CameraX modern, Photon Camera, RealCamMI, dan best practices Android Camera.
 
-**Versi:** v2.2 (27 Desember 2026 — update dari v2.1: **Phase 7 HDR+ multi-frame burst SELESAI**, lihat §11 item 3)  
+**Versi:** v2.3 (27 Desember 2026 — update dari v2.2: **Phase 8 Night Mode multi-frame SELESAI**, lihat §11 item 8)  
 **Branch:** `dev/modernize`
 
 ---
@@ -19,8 +19,9 @@ PROJECT_CAMERA adalah fork dari **Open Camera 1.48.3** yang sudah dimodernisasi:
 - Phase 5: **Live intelligence** — LiveMeter + FocusPeaking + CaptureAdvisor + scene classifier **LiteRT 2.5.0** (CompiledModel API) + Live studio
 - Phase 6: **Post-capture pipeline** — AGC/LMC roadmap Tahap 1-5 (profile schema berversi, tone/gamma curve + .cube LUT, job queue coroutine, provenance records, pipeline studio)
 - Phase 7: **HDR+ multi-frame burst** — `ExposureBracketPlanner` + pyramid `GridAligner` + robust `BurstMerger` (linear light, Wiener-style) + `HdrPlusPipeline` + 46 JVM unit test + **HDR+ burst studio** (`net.sourceforge.opencamera.hdrplus`, §11 item 3 SELESAI)
+- Phase 8: **Night Mode multi-frame (Night Sight-style)** — `NightPlanner` (metering scene → gain/stack/dark-frame plan) + `DarkFrameSubtractor` (linear-light + hot-pixel) + `NightToneMap` (gain → shadow lift → shoulder) + `NightPipeline` (komposisi di atas engine Phase 7) + 41 JVM unit test + **Night studio** (`net.sourceforge.opencamera.night`, baris Night Mode tabel §3 SELESAI)
 - Workflows di-stage di `_docs/workflows/` (source of truth) — ketiganya **AKTIF** di `.github/workflows/`: android-build.yml, release.yml, apply-patches.yml
-- **CI hijau** di `Android build` sejak 26 Des ~05:00 UTC (debug APK di-upload sebagai artifact tiap push/PR); step test JVM ter-scoped kini mencakup paket `pipeline.*` + `hdrplus.*`
+- **CI hijau** di `Android build` sejak 26 Des ~05:00 UTC (debug APK di-upload sebagai artifact tiap push/PR); step test JVM ter-scoped kini mencakup paket `pipeline.*` + `hdrplus.*` + `night.*` di copy staged (re-apply ke copy aktif masih menunggu permission workflows yang dicabut — 403)
 
 ---
 
@@ -43,13 +44,14 @@ Popular GCam port dengan fokus pada:
 - Strong multi-frame HDR+ implementation
 - Device-specific optimizations (noise models, color transform)
 
-**Yang sudah diimplementasi di PROJECT_CAMERA (Phase 4 + Phase 7):**
+**Yang sudah diimplementasi di PROJECT_CAMERA (Phase 4 + Phase 7 + Phase 8):**
 - GCam Config Parser (XML style)
 - GcamProfile mapping
 - AGC-style auto gain controller
 - Color pipeline (Leica, LDR, vibrance, dll)
 - GCam Studio Activity
 - **Multi-frame HDR+ burst: exposure bracket planner + alignment + robust merge (Phase 7)**
+- **Night mode multi-frame: planner + dark-frame subtraction + tone map di atas engine HDR+ (Phase 8)**
 
 ---
 
@@ -60,7 +62,7 @@ Popular GCam port dengan fokus pada:
 | Fitur / Teknologi | Sumber Referensi | Manfaat | Status di PROJECT_CAMERA |
 |-------------------|------------------|---------|--------------------------|
 | Multi-frame HDR+ stacking | LMC / AGC / Google | Dynamic range jauh lebih baik | **Sudah (Phase 7 — paket `hdrplus`: bracket + align + robust merge)** |
-| Night Mode (multi-frame) | LMC / AGC | Low-light quality | Belum (fondasi Phase 7 bisa dipakai ulang) |
+| Night Mode (multi-frame) | LMC / AGC | Low-light quality | **Sudah (Phase 8 — paket `night`: planner + dark-frame + tone map di atas engine Phase 7)** |
 | Profile / Preset system | LMC / AGC | User bisa simpan & switch look | Sudah (Phase 4) |
 | Lib Patcher style controls | LMC | Fine-tune noise/sharpness/sat | Partial (AGC + color + noise stage) |
 | CameraX migration | Google official | Lebih modern, stabil, feature-rich | Partial (tools sudah pakai) |
@@ -98,7 +100,7 @@ Popular GCam port dengan fokus pada:
 ### Processing
 - **ONNX Runtime 1.32.0** — sudah dipakai untuk HG-ESR-NET (rekonstruksi)
 - **LiteRT 2.5.0** (Google AI Edge) — **sudah dipakai Phase 5** untuk scene intelligence (klasifikasi on-device); runtime ringan, model int8/float32
-- **Pure Kotlin engine** — **dipakai Phase 7** untuk HDR+ burst (bracket planner, pyramid alignment, robust merge): deterministik, JVM-testable, tanpa dependensi native
+- **Pure Kotlin engine** — **dipakai Phase 7 + Phase 8** untuk HDR+ burst dan Night Mode (bracket/night planner, pyramid alignment, robust merge, dark-frame subtraction, tone map): deterministik, JVM-testable, tanpa dependensi native
 - **OpenCV** — opsi image alignment/stacking alternatif (tidak diperlukan lagi untuk HDR+ dasar; Phase 7 menunjukkan block-matching murni Kotlin cukup untuk basis yang solid)
 - **OpenGL ES / Vulkan** — real-time effects di preview + migrasi RenderScript
 
@@ -108,8 +110,8 @@ Popular GCam port dengan fokus pada:
 - **Material 3** — modern design (Theme.ProjectCamera.Tools)
 
 ### Storage & Media
-- **MediaStore** + Android Photo Picker (sudah dipakai di studio-studio, termasuk HDR+ burst studio)
-- **ExifInterface** — metadata handling (dipakai Phase 7 untuk exposure time + ISO per frame)
+- **MediaStore** + Android Photo Picker (sudah dipakai di studio-studio, termasuk HDR+ burst studio dan Night studio)
+- **ExifInterface** — metadata handling (dipakai Phase 7/8 untuk exposure time + ISO per frame)
 
 ---
 
@@ -138,10 +140,10 @@ Popular GCam port dengan fokus pada:
 2. Real-time LUT preview (parser + apply sudah ada dari Phase 6b)
 3. ~~On-device scene detection~~ — **SELESAI (Phase 5, LiteRT)**; lanjut: model reference + label Indonesia
 4. Selesaikan RenderScript → GPU migration
-5. Verifikasi HDR+ burst di perangkat nyata (selera align, ghost suppression, runtime per resolusi)
+5. Verifikasi HDR+ burst dan Night merge di perangkat nyata (selera align, ghost suppression, runtime per resolusi)
 
 ### Long-term
-1. ~~Full Night Mode / HDR+ pipeline~~ — **fondasi selesai (Phase 7)**; Night mode tingkat lanjut (dark-frame subtraction, motion metering) menyusul
+1. ~~Full Night Mode / HDR+ pipeline~~ — **SELESAI**: HDR+ burst (Phase 7) + Night Mode multi-frame dengan dark-frame subtraction dan motion metering (Phase 8); lanjut: integrasi burst capture langsung dari Camera2
 2. Advanced video features
 3. Optional Compose UI rewrite untuk camera screen
 
@@ -152,12 +154,12 @@ Popular GCam port dengan fokus pada:
 PROJECT_CAMERA sudah berada di jalur yang sangat bagus dengan Phase 4 (GCam-style config + AGC).  
 Yang paling worth-it untuk ditambahkan selanjutnya berdasarkan popularitas LMC/AGC:
 
-1. **Multi-frame processing** (HDR+ / Night) — **Phase 7 mewujudkan HDR+ burst-nya**
+1. **Multi-frame processing** (HDR+ / Night) — **Phase 7 mewujudkan HDR+ burst-nya; Phase 8 mewujudkan Night Mode-nya**
 2. **Focus Peaking + Histogram** — **SELESAI (Phase 5)**
 3. **Lebih banyak profile looks + LUT support** — parser LUT sudah ada (Phase 6b)
 4. **CameraX** untuk fitur modern
 
-Base Open Camera + modernisasi yang sudah dilakukan + GCam reference system + HDR+ multi-frame engine = fondasi yang solid untuk kamera open-source yang powerful.
+Base Open Camera + modernisasi yang sudah dilakukan + GCam reference system + HDR+ multi-frame engine + Night mode = fondasi yang solid untuk kamera open-source yang powerful.
 
 ---
 
@@ -233,17 +235,18 @@ Agar siapa pun bisa drop-in model tanpa menyentuh kode:
 | 5 | **Real-time LUT (.cube)** — **PARSIAL (Phase 6b)** | Parser + overlay preview | ~~Parser + apply~~ selesai di `pipeline.color`; sisa: grading WYSIWYG di viewfinder | Warna preview ≈ hasil render | Sedang |
 | 6 | **CameraX Extensions** | CameraX 1.7 Extensions | Mode Night/Bokeh OEM di tools terpisah dulu | Fallback jelas di perangkat tanpa OEM ext | Rendah |
 | 7 | **R8 + version catalog** | Gradle | `libs.versions.toml` + minify release + keep rules LiteRT/ONNX/ZXing | assembleRelease sukses & APK < baseline | Sedang |
+| 8 | **Night Mode multi-frame (Night Sight-style)** — **SELESAI (Phase 8)** | Pure Kotlin di atas engine Phase 7 | `NightPlanner` (metering scene → target gain dengan cap highlight, ladder frame berbasis motion, keputusan dark frame), `DarkFrameSubtractor` (subtraksi linear-light + penggantian hot-pixel di KEDUA gambar, anti black-hole), `NightToneMap` (gain → shadow lift → shoulder; identity sRGB eksak saat gain ≤ 1), `NightPipeline` (komposisi: seleksi frame → dark frame → `HdrPlusPipeline` tak berubah → tone) + **41 unit test JVM** + Night studio (burst 2–8 + dark frame opsional, EXIF → EV vs median, SeekBar target brightness 20–60%, save/share MediaStore) | ✅ Unit test: gain formula eksak, shoulder 176 < 244 ≤ 255, hot-pixel hilang (center == tetangga), temporal averaging, clamp nol; verifikasi perangkat nyata menyusul | Rendah-Sedang — kualitas merge mengikuti engine Phase 7 yang sudah teruji 46 test |
 
-**Urutan yang saya sarankan:** 2 → 6 → 4 → 7 (item 1, 3 selesai; item 5 parsial — sisa real-time preview). Item 3 (HDR+ burst) adalah lompatan kualitas terbesar bergaya LMC/AGC dan kini jadi fondasi Night Mode; item 4 membuka AGP 9.
-
----
-
-## 12. Kesimpulan (v2.2)
-
-Phase 5 mengeksekusi keputusan teknologi (LiteRT 2.5.0 CompiledModel), Phase 6 mengeksekusi roadmap AGC/LMC Tahap 1-5 (pipeline post-capture), dan **Phase 7 mengeksekusi item 3 dari peta implementasi ini: HDR+ multi-frame burst** — `ExposureBracketPlanner`, pyramid `GridAligner` (Burt-Adelson REDUCE + block matching coarse-to-fine dengan floor 2× tile), `BurstMerger` (bobot Wiener robust di linear light, ghost suppression), `HdrPlusPipeline` (normalisasi EV + align working-resolution + stats per frame) — semuanya pure Kotlin tanpa dependensi baru, dijaga **46 unit test JVM** yang diverifikasi lokal dengan kotlinc 2.5.0 + JUnitCore, plus **HDR+ burst studio** (EXIF → EV vs median → sigma, save/share MediaStore) dengan entry point manifest + shortcut.
-
-Tiga runtime/engine kini punya peran bersih: **ONNX Runtime** = rekonstruksi (HG-ESR-NET), **LiteRT** = inteligensi real-time, **pure Kotlin engine** = computational photography deterministik (HDR+ burst). CI hijau penuh sejak 26 Des; step test JVM CI kini mencakup `pipeline.*` + `hdrplus.*`. Langkah lanjutan tercepat: model scene reference (§11 item 2) dan verifikasi HDR+ burst di perangkat nyata.
+**Urutan yang saya sarankan:** 2 → 6 → 4 → 7 (item 1, 3, 8 selesai; item 5 parsial — sisa real-time preview). Item 3 (HDR+ burst) adalah lompatan kualitas terbesar bergaya LMC/AGC dan jadi fondasi langsung item 8 (Night Mode); item 4 membuka AGP 9.
 
 ---
 
-*Dokumen ini dihasilkan dari analisis teknologi LMC 8.4, AGC, CameraX, Photon Camera, RealCamMI, dan best practices Android Camera (Desember 2026). v2 menambahkan keputusan teknologi dikomit + peta implementasi lanjutan; pembaruan 26 Des menambahkan verifikasi build hijau (lokal) + kanal patch-as-payload (`_docs/patches/`); v2.1 (26 Des ~05:05 UTC) mencatat CI hijau terverifikasi — ketiga workflow aktif, patch 0001 auto-applied, run Android build sukses; v2.2 (27 Des) mencatat **Phase 7 HDR+ multi-frame burst selesai** (§11 item 3) — engine pure Kotlin + 46 unit test + studio.*
+## 12. Kesimpulan (v2.3)
+
+Phase 5 mengeksekusi keputusan teknologi (LiteRT 2.5.0 CompiledModel), Phase 6 mengeksekusi roadmap AGC/LMC Tahap 1-5 (pipeline post-capture), Phase 7 mengeksekusi item 3 (HDR+ multi-frame burst), dan **Phase 8 mengeksekusi baris Night Mode dari tabel Prioritas Tinggi §3: Night Sight-style multi-frame di atas engine Phase 7** — `NightPlanner` (metering scene → target gain dengan cap highlight + ladder frame berbasis motion + keputusan dark frame), `DarkFrameSubtractor` (subtraksi linear-light dengan penggantian hot-pixel di kedua gambar, anti black-hole), `NightToneMap` (gain → shadow lift → highlight shoulder; identity sRGB eksak saat gain ≤ 1), `NightPipeline` (seleksi frame → dark frame → merge Phase 7 tak berubah → tone) — semuanya pure Kotlin tanpa dependensi baru, dijaga **41 unit test JVM** yang diverifikasi lokal dengan kotlinc 2.5.0 + JUnitCore (OK, 41 tests), plus **Night studio** (burst 2–8 frame + dark frame opsional, EXIF → EV vs median, SeekBar target brightness, save/share MediaStore) dengan entry point manifest (`NIGHT_MODE`) + shortcut.
+
+Empat runtime/engine kini punya peran bersih: **ONNX Runtime** = rekonstruksi (HG-ESR-NET), **LiteRT** = inteligensi real-time, **pure Kotlin engine** = computational photography deterministik (HDR+ burst + Night mode). CI hijau penuh sejak 26 Des; step test JVM di copy staged kini mencakup `pipeline.*` + `hdrplus.*` + `night.*` (re-apply ke copy aktif masih 403). Langkah lanjutan tercepat: model scene reference (§11 item 2), verifikasi HDR+ burst dan Night merge di perangkat nyata, dan re-apply workflow.
+
+---
+
+*Dokumen ini dihasilkan dari analisis teknologi LMC 8.4, AGC, CameraX, Photon Camera, RealCamMI, dan best practices Android Camera (Desember 2026). v2 menambahkan keputusan teknologi dikomit + peta implementasi lanjutan; pembaruan 26 Des menambahkan verifikasi build hijau (lokal) + kanal patch-as-payload (`_docs/patches/`); v2.1 (26 Des ~05:05 UTC) mencatat CI hijau terverifikasi — ketiga workflow aktif, patch 0001 auto-applied, run Android build sukses; v2.2 (27 Des) mencatat **Phase 7 HDR+ multi-frame burst selesai** (§11 item 3) — engine pure Kotlin + 46 unit test + studio; v2.3 (27 Des) mencatat **Phase 8 Night Mode multi-frame selesai** (baris Night Mode §3) — planner + dark-frame subtraction + tone map di atas engine Phase 7 + 41 unit test + Night studio.*
