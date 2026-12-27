@@ -63,4 +63,44 @@
             android:targetPackage="com.hanzet22.projectcamera"
             android:targetClass="net.sourceforge.opencamera.live.LiveIntelligenceActivity" />
     </shortcut>
+    <shortcut
+        android:shortcutId="pc_shortcut_pipeline"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/pc_shortcut_pipeline">
+        <intent
+            android:action="com.hanzet22.projectcamera.action.PIPELINE_STUDIO"
+            android:targetPackage="com.hanzet22.projectcamera"
+            android:targetClass="net.sourceforge.opencamera.pipeline.PipelineStudioActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="pc_shortcut_hdrplus"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/pc_shortcut_hdrplus">
+        <intent
+            android:action="com.hanzet22.projectcamera.action.HDR_PLUS_BURST"
+            android:targetPackage="com.hanzet22.projectcamera"
+            android:targetClass="net.sourceforge.opencamera.hdrplus.HdrPlusStudioActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="pc_shortcut_night"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/pc_shortcut_night">
+        <intent
+            android:action="com.hanzet22.projectcamera.action.NIGHT_MODE"
+            android:targetPackage="com.hanzet22.projectcamera"
+            android:targetClass="net.sourceforge.opencamera.night.NightStudioActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="pc_shortcut_extensions"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/pc_shortcut_extensions">
+        <intent
+            android:action="com.hanzet22.projectcamera.action.EXTENSIONS"
+            android:targetPackage="com.hanzet22.projectcamera"
+            android:targetClass="net.sourceforge.opencamera.tools.ExtensionsStudioActivity" />
+    </shortcut>
 </shortcuts>

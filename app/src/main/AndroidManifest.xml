@@ -179,6 +179,76 @@
             </intent-filter>
         </activity>
 
+        <!-- PROJECT_CAMERA Phase 6: pipeline studio (versioned .pcprofile
+             profiles + tone/gamma/LUT color grading + coroutine job queue
+             + provenance records). Reached via launcher shortcut or the
+             PIPELINE_STUDIO intent action. -->
+        <activity
+            android:name="net.sourceforge.opencamera.pipeline.PipelineStudioActivity"
+            android:label="@string/pc_pipe_title"
+            android:theme="@style/Theme.ProjectCamera.Tools"
+            android:screenOrientation="portrait"
+            android:exported="true"
+            >
+            <intent-filter>
+                <action android:name="com.hanzet22.projectcamera.action.PIPELINE_STUDIO" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- PROJECT_CAMERA Phase 7: HDR+ burst studio (multi-frame exposure
+             bracket merge - EV normalization, coarse-to-fine alignment,
+             robust weighted merge in linear light). Reached via launcher
+             shortcut or the HDR_PLUS_BURST intent action. -->
+        <activity
+            android:name="net.sourceforge.opencamera.hdrplus.HdrPlusStudioActivity"
+            android:label="@string/pc_hdr_title"
+            android:theme="@style/Theme.ProjectCamera.Tools"
+            android:screenOrientation="portrait"
+            android:exported="true"
+            >
+            <intent-filter>
+                <action android:name="com.hanzet22.projectcamera.action.HDR_PLUS_BURST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- PROJECT_CAMERA Phase 8: night studio (Night Sight-style
+             multi-frame merge - dark-frame subtraction, Phase 7 robust
+             alignment + merge, night tone map). Reached via launcher
+             shortcut or the NIGHT_MODE intent action. -->
+        <activity
+            android:name="net.sourceforge.opencamera.night.NightStudioActivity"
+            android:label="@string/pc_night_title"
+            android:theme="@style/Theme.ProjectCamera.Tools"
+            android:screenOrientation="portrait"
+            android:exported="true"
+            >
+            <intent-filter>
+                <action android:name="com.hanzet22.projectcamera.action.NIGHT_MODE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- PROJECT_CAMERA Phase 9: vendor extensions studio (CameraX
+             ExtensionsManager - OEM Night/Bokeh/HDR/Auto vendor pipelines
+             with an explicit baseline fallback when the OEM does not
+             provide the mode). Reached via launcher shortcut or the
+             EXTENSIONS intent action. Reuses the existing CAMERA
+             permission. -->
+        <activity
+            android:name="net.sourceforge.opencamera.tools.ExtensionsStudioActivity"
+            android:label="@string/pc_ext_title"
+            android:theme="@style/Theme.ProjectCamera.Tools"
+            android:screenOrientation="portrait"
+            android:exported="true"
+            >
+            <intent-filter>
+                <action android:name="com.hanzet22.projectcamera.action.EXTENSIONS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <!-- should not change the android:name, including moving to a subpackage - see http://android-developers.blogspot.co.uk/2011/06/things-that-cannot-change.html -->
         <receiver
             android:icon="@mipmap/ic_launcher"
@@ -204,8 +274,11 @@
             <intent-filter >
                  <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
+            <!-- <intent-filter>
+                <action android:name="net.sourceforge.opencamera.LAUNCH_OPEN_CAMERA"/>
+            </intent-filter>  -->
             <meta-data
-               android:name="android.app.widget.provider"
+               android:name="android.appwidget.provider"
                android:resource="@xml/widget_info_take_photo" />
         </receiver>
         <!-- should not change the android:name, including moving to a subpackage - see http://android-developers.blogspot.co.uk/2011/06/things-that-cannot-change.html -->
