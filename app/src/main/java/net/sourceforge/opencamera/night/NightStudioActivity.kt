@@ -37,18 +37,30 @@ import net.sourceforge.opencamera.hdrplus.HdrPlusPipeline
 import net.sourceforge.opencamera.hdrplus.ImageLuma
 
 /**
- * CI-bisect probe 5 (2026-12-27): probe 4 (only mergeNight real) went
- * GREEN in 101 s (run 52083540471) - mergeNight is INNOCENT. The compile
- * error therefore sits in one of the bodies probe 3 had restored and
- * probe 4 re-stubbed: currentPlan, renderPlan, renderFrames, renderStatus
- * (this probe's GROUP A) or buildFrameInputs, decodeDark, decodeUpright,
- * buildStatsText (GROUP B, still stubbed here).
+ * PROJECT_CAMERA Phase 8 (TECHNOLOGY_ANALYSIS.md §3 "Night Mode"): night
+ * studio - the UI for the Night Sight-style merge of
+ * [net.sourceforge.opencamera.night], running on the Phase 7 HDR+ engine.
  *
- * Probe 5 restores GROUP A (the readouts) with real bodies; GROUP B keeps
- * exact signatures with stub bodies so mergeNight's call sites resolve.
+ * Flow (same studio patterns as the Phase 3-7 screens):
+ *  - [MIN_MERGE_FRAMES]-[MAX_PICK_FRAMES] burst frames are picked through
+ *    the Android photo picker (zero storage permission) and staged as
+ *    private copies under filesDir/night/inbox; an optional dark frame
+ *    (lens-cap shot of the same burst) stages under filesDir/night/dark.
+ *    Originals are only ever read (§36), never overwritten.
+ *  - After staging, the planner meters the burst on the IO thread: a
+ *    [MAX_METER_DIMENSION]-capped decode of every frame feeds
+ *    [NightPlanner.measureScene] / [NightPlanner.measureMotion], and the
+ *    plan (positive gain, stack length, dark-frame decision) renders as a
+ *    readout. The target brightness SeekBar (20-60% display luma) replans
+ *    instantly from the same stats.
+ *  - Merge runs the [NightPipeline] on Dispatchers.Default with progress
+ *    and cooperative cancellation; the result is previewed, saved to
+ *    MediaStore (Pictures/ProjectCamera, JPEG q95) or shared.
  *
- * Reading: GREEN => the error is in GROUP B (decode/stats bodies); RED =>
- * it is in GROUP A (the readouts).
+ * EXIF exposure time + ISO derive each frame's EV offset relative to the
+ * median gain and its relative noise sigma exactly as in the Phase 7
+ * studio, so mixed-exposure bursts normalize correctly. Entry points:
+ * launcher shortcut or the NIGHT_MODE intent action.
  */
 class NightStudioActivity : AppCompatActivity() {
 
@@ -166,7 +178,7 @@ class NightStudioActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------------
-    // Staging (REAL - probe 2-proven)
+    // Staging
     // ------------------------------------------------------------------
 
     private fun stageFrames(uris: List<Uri>) {
@@ -316,7 +328,7 @@ class NightStudioActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------------
-    // GROUP A (REAL - under probe 5): currentPlan + the readouts
+    // Plan rendering
     // ------------------------------------------------------------------
 
     private fun currentPlan(): NightPlanner.NightPlan? {
@@ -388,12 +400,13 @@ class NightStudioActivity : AppCompatActivity() {
         }
         statusText.text = getString(R.string.pc_night_status_fmt, staged.size, darkState)
         darkLabel?.let {
-            statusText.append("\n").append(getString(R.string.pc_night_dark_loaded, it))
+            statusText.append("\n")
+            statusText.append(getString(R.string.pc_night_dark_loaded, it))
         }
     }
 
     // ------------------------------------------------------------------
-    // GROUP B (still stubbed): decode + stats
+    // Merge
     // ------------------------------------------------------------------
 
     private fun mergeNight() {
@@ -449,31 +462,198 @@ class NightStudioActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildFrameInputs(): List<HdrPlusPipeline.FrameInput> = emptyList()
+    /** Decodes every staged frame upright and capped, then extracts pixels. */
+    private fun buildFrameInputs(): List<HdrPlusPipeline.FrameInput> {
+        val inputs = ArrayList<HdrPlusPipeline.FrameInput>(staged.size)
+        for (frame in staged) {
+            val bitmap = decodeUpright(frame.file)
+            val width = bitmap.width
+            val height = bitmap.height
+            val pixels = IntArray(width * height)
+            bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+            bitmap.recycle()
+            inputs.add(
+                HdrPlusPipeline.FrameInput(
+                    pixels = pixels,
+                    width = width,
+                    height = height,
+                    evOffsetStops = frame.evOffsetStops ?: 0.0,
+                    noiseSigma = frame.noiseSigma,
+                )
+            )
+        }
+        return inputs
+    }
 
-    private fun decodeDark(file: File): NightPipeline.DarkFrame = TODO("probe")
+    private fun decodeDark(file: File): NightPipeline.DarkFrame {
+        val bitmap = decodeUpright(file)
+        val width = bitmap.width
+        val height = bitmap.height
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        bitmap.recycle()
+        return NightPipeline.DarkFrame(pixels, width, height)
+    }
 
-    private fun decodeUpright(file: File): Bitmap = TODO("probe")
+    /** Decodes with a two-pass sample-size cap, then applies EXIF orientation. */
+    private fun decodeUpright(file: File): Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw IOException(getString(R.string.pc_night_not_an_image, file.name))
+        }
+        var sample = 1
+        val largest = maxOf(bounds.outWidth, bounds.outHeight)
+        while (largest / sample > MAX_BURST_DIMENSION) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        val decoded = BitmapFactory.decodeFile(file.absolutePath, options)
+            ?: throw IOException(getString(R.string.pc_night_not_an_image, file.name))
 
-    private fun buildStatsText(result: NightPipeline.NightResult, durationMs: Long): String = ""
+        val transform = Matrix()
+        when (
+            ExifInterface(file.absolutePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL,
+            )
+        ) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> transform.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> transform.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> transform.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> transform.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> transform.postScale(1f, -1f)
+            // TRANSPOSE/TRANSVERSE (rare mirror+rotate combos) stay as decoded;
+            // night burst frames share one orientation, so the merge stays consistent.
+        }
+        if (transform.isIdentity) return decoded
+        val upright = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, transform, true)
+        if (upright != decoded) decoded.recycle()
+        return upright
+    }
+
+    private fun buildStatsText(result: NightPipeline.NightResult, durationMs: Long): String {
+        val builder = StringBuilder(
+            getString(
+                R.string.pc_night_result_caption,
+                durationMs,
+                fmt(result.plan.targetGainStops),
+                fmt(result.tone.meanLumaBefore),
+                fmt(result.tone.meanLumaAfter),
+            )
+        )
+        if (result.darkApplied) {
+            builder.append('\n').append(getString(R.string.pc_night_dark_applied))
+        }
+        for (stat in result.frameStats) {
+            builder.append('\n').append(
+                getString(
+                    R.string.pc_night_stat_line,
+                    stat.frameIndex + 1,
+                    fmt(stat.evOffsetStops),
+                    fmt(stat.meanAbsoluteShift),
+                    (stat.meanRobustness * 100).toInt(),
+                    (stat.droppedTileFraction * 100).toInt(),
+                )
+            )
+        }
+        return builder.toString()
+    }
 
     // ------------------------------------------------------------------
-    // SAVE/SHARE + HELPERS (still stubbed)
+    // Save / share
     // ------------------------------------------------------------------
 
-    private fun saveResult() = Unit
+    private fun saveResult() {
+        val bitmap = resultBitmap ?: run {
+            Toast.makeText(this, R.string.pc_night_no_input, Toast.LENGTH_SHORT).show()
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                val uri = withContext(Dispatchers.IO) { saveToMediaStore(bitmap) }
+                    ?: throw IOException("MediaStore rejected the insert")
+                savedUri = uri
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@NightStudioActivity, R.string.pc_night_saved, Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { showError(e) }
+            }
+        }
+    }
 
-    private fun saveToMediaStore(bitmap: Bitmap): Uri? = null
+    /** MediaStore insert under Pictures/ProjectCamera; JPEG q95 (API 29+). */
+    private fun saveToMediaStore(bitmap: Bitmap): Uri? {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "NIGHT_${System.currentTimeMillis()}.jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/ProjectCamera")
+        }
+        val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: return null
+        contentResolver.openOutputStream(uri)?.use { stream ->
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)) {
+                throw IOException("JPEG compression failed")
+            }
+        } ?: throw IOException("could not open the MediaStore output stream")
+        return uri
+    }
 
-    private fun shareResult() = Unit
+    private fun shareResult() {
+        val bitmap = resultBitmap ?: run {
+            Toast.makeText(this, R.string.pc_night_no_input, Toast.LENGTH_SHORT).show()
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                val uri = savedUri ?: withContext(Dispatchers.IO) { saveToMediaStore(bitmap) }
+                    ?: throw IOException("MediaStore rejected the insert")
+                savedUri = uri
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/jpeg"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                withContext(Dispatchers.Main) {
+                    startActivity(Intent.createChooser(send, getString(R.string.pc_night_share)))
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { showError(e) }
+            }
+        }
+    }
 
-    private fun setBusy(busy: Boolean) = Unit
+    // ------------------------------------------------------------------
+    // Shared helpers
+    // ------------------------------------------------------------------
 
-    private fun showError(e: Exception) = Unit
+    private fun setBusy(busy: Boolean) {
+        pickButton.isEnabled = !busy
+        pickDarkButton.isEnabled = !busy
+        clearDarkButton.isEnabled = !busy
+        targetSeek.isEnabled = !busy
+        mergeButton.isEnabled = !busy
+        cancelButton.isEnabled = busy
+        saveButton.isEnabled = !busy && resultBitmap != null
+        shareButton.isEnabled = !busy && resultBitmap != null
+    }
 
-    private fun queryDisplayName(uri: Uri): String? = null
+    private fun showError(e: Exception) {
+        setBusy(false)
+        Toast.makeText(
+            this,
+            getString(R.string.pc_night_error, e.message ?: e.javaClass.simpleName),
+            Toast.LENGTH_LONG,
+        ).show()
+    }
 
-    private fun fmt(value: Double): String = ""
+    private fun queryDisplayName(uri: Uri): String? = try {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun fmt(value: Double): String = String.format(Locale.US, "%.2f", value)
 
     companion object {
         /** Photo picker batch cap (night stacks tolerate up to 8 frames). */
