@@ -136,8 +136,8 @@ Checked against Google Maven / Maven Central metadata: CameraX 1.7.0,
 Material 1.14.0, lifecycle 2.11.1, coroutines 1.11.0, appcompat 1.8.0,
 exifinterface 1.4.2 and ONNX Runtime 1.32.0 are the newest stable lines
 (alpha/RC lines deliberately excluded); ZXing core bumped 3.5.4 → 3.6.0
-(latest stable, Dec 2026; the `MultiFormatReader` API used by the
-scanner is unchanged).
+(latest stable, Dec 2026; the `MultiFormatReader` API used by the scanner
+is unchanged).
 
 ### CI repair: RenderScript toolchain + real compile errors (2026-12-26)
 
@@ -305,6 +305,308 @@ map live in `TECHNOLOGY_ANALYSIS.md` (v2).
 - Entry points: launcher shortcut **Live intelligence**, or the intent
   action `com.hanzet22.projectcamera.action.LIVE_INTELLIGENCE`.
 
+## Post-capture pipeline (Phase 6) — AGC/LMC roadmap Tahap 1-5
+
+The owner's master analysis is committed verbatim as
+`_docs/ROADMAP_AGC_LMC.md` (Bagian I-IV, compiled 2026-12-26) and is the
+roadmap-of-record for this phase. Bagian III splits capture
+(PROJECT_CAMERA) from enhancement (HG-ESR-NET), defines the §35 data
+model and the §36 provenance principles, and stages the work as
+Tahap 1-5. The previously-open gaps now live in a self-contained Kotlin
+stack under `net.sourceforge.opencamera.pipeline`; the legacy capture
+flow is untouched — wiring is additive only (one manifest entry + one
+launcher shortcut, plus the widget meta-data typo fix noted below):
+
+| Roadmap item (Bagian III) | Implementation |
+| --- | --- |
+| Tahap 1 — capture foundation / file handoff | photo-picker input staged under `filesDir/pipeline/inbox`; outputs written as NEW files under `filesDir/pipeline/output` (`ProcessingEngine`) — the original is only ever read, never overwritten (§36) |
+| Tahap 2 — profile schema (§35) + per-lens overrides | `pipeline.profile.ProcessingProfile` — versioned `.pcprofile` JSON (`schema_version` 2, kotlinx-serialization 1.13.0), `resolveForLens()` inheritance merge keyed by the Camera2 logical lens id, `validate()` structural checks |
+| Tahap 2 — validation, migration, logging/export | `ProfileStore` (one document per profile under `filesDir/profiles`): tolerant decode, v1→v2 migration, future-schema rejection, JSON import/export (studio buttons) |
+| Tahap 3 — tone/gamma curve (§25.5, §32) | `pipeline.color.ToneCurve` — monotone cubic Hermite spline (Fritsch-Carlson, no overshoot/ringing) + `GammaCurve` — SRGB identity / LINEAR / PURE / REC709 transfer functions |
+| Tahap 3 — LUT import (.cube) | `pipeline.color.parseCubeLut` — Adobe .cube 1D/3D parser (TITLE, DOMAIN_MIN/MAX, LUT_3D_INPUT_RANGE, trilinear sampling) + studio import with parse validation, stored under `filesDir/pipeline/luts` |
+| Tahap 3 — banded rendering | `pipeline.color.ColorGradeRenderer` — documented order of operations (tone LUT → saturation → LUT → gamma), band-wise progress + cancellation, bounded intermediate buffers |
+| Tahap 4 — async job queue (§34) | `pipeline.queue.ProcessingJobQueue` — coroutine workers on Dispatchers.Default, per-job child coroutines joined by the worker loop, cancellable queued+running, StateFlow status/progress, cancelActive()/clearFinished() |
+| Tahap 4 — validation/tiling/inference/OOM (§34 steps 1-6) | `ProcessingEngine` (input validation + 4096 px decode cap) — model passes reuse the Phase 3 reconstruction stack through the `JobExecutor` interface, so chaining HG-ESR-NET needs no new engine code |
+| Tahap 5 — output provenance (§35-36) | `pipeline.queue.ProvenanceRecord` + `ProvenanceWriter` — per-job JSON under `filesDir/pipeline/provenance/`: file names + SHA-256 only, never absolute paths, never GPS, failure records included, engine/model/scale/precision fields for future HG-ESR-NET passes |
+| Tahap 5 — tests | JVM unit tests for the curve, gamma, .cube, profile and queue engines (`kotlinx-coroutines-test` 1.11.0 virtual time), wired into the staged CI workflow as a scoped `testDebugUnitTest` step |
+| UI | `pipeline.PipelineStudioActivity` — profile import/export, .cube import, lens scope picker, live queue monitor, provenance readout; manifest entry + 'Pipeline studio' launcher shortcut; version 1.48.3-dev3 (code 83) |
+
+Data flow (§30): picked image → staged inbox copy → `JobSpec` → queue
+(Dispatchers.Default) → validate → tone LUT → saturation → .cube LUT →
+gamma → JPEG q95 (new file) → provenance JSON. Dependencies added:
+kotlinx-serialization-json **1.13.0** + the serialization compiler plugin
+**2.5.0** (versioned profiles), kotlinx-coroutines-test **1.11.0**
+(tests). Wiring fix riding along: the take-photo widget receiver's
+meta-data name is now `android.appwidget.provider` (was
+`android.app.widget.provider` with an extra `.app` — with the typo the
+receiver published no AppWidgetProviderInfo, despite the Phase 5 commit
+message claiming the fix had landed).
+
+## HDR+ multi-frame burst (Phase 7) — TECHNOLOGY_ANALYSIS.md §11 item 3
+
+New package `net.sourceforge.opencamera.hdrplus` + **HDR+ burst studio**
+screen — the multi-frame capture core referenced by LMC/AGC (HDR+ style,
+Hasinoff et al. 2016), implemented independently in pure Kotlin without
+any Google code and **no new dependencies**:
+
+### Engine (Phase 7a-7c) — pure JVM
+
+- `ExposureBracketPlanner`: even-span EV layout around the base exposure
+  (5 frames / 4 stops → [-2, -1, 0, +1, +2]) returned in the HDR+
+  capture order (base first, then alternating darker/brighter with
+  growing magnitude, so motion spreads across the bracket). Exposure
+  changes ride the exposure time first; when the device limits
+  (`DeviceLimits`) saturate, the residual gain moves to ISO, and every
+  `BracketFrame` reports the **achieved** EV — the merge consumes what
+  the device can actually deliver, never the requested stops. Optional
+  flicker-safe mode rounds exposure times to whole 10 ms multiples (the
+  common period of 50/60 Hz mains) and compensates through ISO.
+- `ImageLuma` / `LumaPyramid`: dense Rec. 601 luma plane (0..1) and the
+  coarse-to-fine pyramid. The downsample step uses the **Burt-Adelson
+  REDUCE** kernel (5-tap [1 4 6 4 1]/16 separable low-pass) instead of a
+  2×2 box filter — the box leaks aliasing into deep levels (high-frequency
+  texture folds into garbage the coarse alignment then matches), which
+  was reproduced and fixed during the verification sweep.
+- `GridAligner`: hierarchical block matching — exhaustive SAD search at
+  the coarsest **searchable** level, then per finer level
+  guess = parent shift × 2 refined within ±2 px; final per-tile scores
+  measured at level 0. Two safeguards, both reproduced and covered by
+  tests: levels below 2× the tile size pass zero shifts down (their
+  search window saturates on clamped edge reads and poisons the chain),
+  and the zero shift is the standing best on ties (flat scenes keep the
+  reference position). Shift convention: `ref(x, y) = alt(x + dx, y + dy)`.
+- `BurstMerger`: robust per-tile merge **in linear light** (256-entry
+  sRGB decode LUT, canonical encode — formulas consistent with Phase 6
+  `GammaCurve`, kept self-contained). Wiener-style weights
+  `robustness / noiseSigma²` per tile with the reference contributing
+  `1 / sigma_ref²` over the WHOLE image, so tiles below the drop
+  threshold (ghost suppression) and uncovered edges simply fall back to
+  the reference frame.
+- `HdrPlusPipeline`: end-to-end orchestration — validation (shared
+  dimensions), reference = frame closest to 0 EV, EV normalization into
+  the reference exposure domain in linear light (per-frame 256-entry
+  LUT, factor 2^(-ev); normalizing UP saturates where the frame had no
+  data and the robustness model honestly falls back), alignment on a
+  working-resolution luma (power-of-two downscale to 1024 px, shifts
+  scaled back), robust merge, per-alternate stats. Cancellation is
+  polled per frame and per merge tile row; inputs are never mutated.
+- **46 JVM unit tests** under `app/src/test/java/net/sourceforge/opencamera/hdrplus/`
+  covering every engine: bracket capture order + ISO compensation both
+  directions + flicker-safe rounding, pyramid properties, exact per-tile
+  shift recovery for positive/negative/vertical shifts, robustness curve
+  shape, merge variance reduction + reference fallback + statistics,
+  end-to-end burst with shifts + EV offsets, large-frame working-luma
+  downscale. Verified locally with kotlinc 2.5.0 + JUnitCore
+  (**OK, 46 tests**) before pushing.
+
+### HDR+ burst studio (Phase 7d-7e) — `HdrPlusStudioActivity`
+
+- 2–8 burst frames through the photo picker (`PickMultipleVisualMedia` —
+  zero storage permission), staged as private timestamped copies under
+  `filesDir/hdrplus/inbox` — originals only ever read (§36).
+- EXIF exposure time + ISO read during staging (IO thread): the gain
+  product derives each frame's EV offset **relative to the median gain**
+  (the median frame sits at 0 EV, so the pipeline's reference selection
+  keeps it) and the relative noise sigma `2^(-ev/2)` — a brighter
+  capture carries more photons and is less noisy after normalization.
+  Frames without metadata merge as a plain denoise stack; the frame
+  readout shows name / shutter / ISO / EV offset with no main-thread IO.
+- Merge runs on Dispatchers.Default with cooperative cancellation
+  (`isCancelled = !isActive` + `Job.cancel()`) and live progress; after
+  completion the studio reports per-frame alignment stats (EV, mean
+  shift px, robustness %, dropped tiles %).
+- Decode capped at 2048 px (two-pass `BitmapFactory` sample size,
+  mirroring the Phase 6 policy) with EXIF orientation applied via
+  `Matrix`; save to MediaStore (Pictures/ProjectCamera, JPEG q95,
+  API 29+ scoped storage) and share via ACTION_SEND with
+  FLAG_GRANT_READ_URI_PERMISSION.
+- Wiring: manifest entry + `HDR_PLUS_BURST` intent action, launcher
+  shortcut **HDR+ burst studio**, `pc_hdr_*` strings (22), and the
+  scoped CI test step extended to `net.sourceforge.opencamera.hdrplus.*`.
+  Version 1.48.3-dev4 (code 84).
+
+## Night mode multi-frame (Phase 8) — Night Sight-style merge on the Phase 7 engine
+
+New package `net.sourceforge.opencamera.night` + **Night studio** screen
+— the Night Sight-style multi-frame merge of TECHNOLOGY_ANALYSIS.md §3's
+high-priority table ("Night Mode (multi-frame) — Belum (fondasi Phase 7
+bisa dipakai ulang)"), built ON the Phase 7 HDR+ engine instead of
+re-implementing it — pure Kotlin, **no new dependencies**:
+
+### Engine (Phase 8a) — pure JVM
+
+- `NightPlanner`: the Night-mode counterpart of the Phase 7
+  `ExposureBracketPlanner` — that one plans what to SHOOT against device
+  limits; this one plans what to DO with frames that were already shot.
+  `measureScene`/`measureMotion` derive deterministic statistics off
+  downscaled luma planes (bounded percentile sampling, mean accumulated
+  in double — a float sum drifted ~1e-5 over thousands of samples and
+  was caught by the local test sweep). `plan()` decides (a) the target
+  gain in stops from the P50 mid-tone request
+  `log2(decode(target)/decode(p50))` (default target 0.35 display luma),
+  capped by `maxGainStops` (5.0) AND by the highlight cap
+  `log2(decode(0.95)/decode(p95))` so a lamp in the frame limits the
+  amplification instead of clipping (`highlightLimited` flag), (b) the
+  stack length through a motion ladder (HIGH motion ≥ 0.12 → 4 frames,
+  MODERATE ≥ 0.06 → 8, LOW → the darkness cap; bright scenes
+  (gain ≤ 1 stop) never stack more than 4), (c) the dark-frame
+  recommendation (only when the gain ≥ 2.5 stops makes the noise-floor
+  removal worth it), plus an estimated merged sigma
+  `2^(gain/2)/sqrt(N-1)` advisory.
+- `DarkFrameSubtractor`: dark-frame subtraction in **linear light**
+  (canonical sRGB LUT, self-contained like Phase 6 `GammaCurve` / Phase 7
+  `BurstMerger`) with **hot-pixel replacement**: coordinates where the
+  DARK frame exceeds the threshold (linear 0.5) are corrected in BOTH
+  images (mean of non-hot 4-neighbors) before the subtraction, so a hot
+  spot becomes the surrounding level instead of a black hole; hot
+  clusters fall back to their own values. Inputs never mutated; the
+  result clamps at zero.
+- `NightToneMap`: the planned positive gain applied ONCE on the merged
+  output, in linear light, documented order (gain → shadow lift →
+  highlight shoulder). The shoulder engages only when the gain actually
+  pushes (gain > 1): at gain ≤ 1 no value can exceed the sRGB range, so
+  the map is the exact sRGB identity apart from the lift — a zero-gain
+  run stays a clean round trip (caught by the local test sweep). Even an
+  over-planned gain never clips: the smoothstep shoulder saturates at
+  white, monotonic by construction; the shadow-lift slope stays positive
+  up to the validator cap 0.45.
+- `NightPipeline`: composition, not re-implementation — frame selection
+  (first `plan.useFrameCount` frames, the motion ladder's verdict) →
+  dark-frame subtraction in each frame's OWN exposure domain (before any
+  normalization; dark current is a property of the capture settings) →
+  the Phase 7 `HdrPlusPipeline` unchanged (EV normalization, pyramid
+  alignment, robust Wiener-style merge, per-frame stats) →
+  `NightToneMap` once on the merged output. Progress 0–0.1 dark /
+  0.1–0.85 merge / 0.85–1 tone; cancellation polled per stage;
+  `ToneStats` (mean display luma before/after) for the studio readout.
+- **41 JVM unit tests** under `app/src/test/java/net/sourceforge/opencamera/night/`
+  (NightPlannerTest 16 / NightToneMapTest 8 / DarkFrameSubtractorTest 7 /
+  NightPipelineTest 10): exact gain formula against the canonical sRGB
+  decode, highlight cap binding, motion ladder, frame-count bounds,
+  dark-frame decision, metering helpers, exact sRGB byte round trip,
+  shoulder saturation ladder (176 < 244 ≤ 255 for +1/+2/+4 stops),
+  shadow lift, 256-byte monotonic curve, constant dark-current removal
+  (byte 80 − byte 40 → 69), hot-pixel replacement in BOTH images, clamp
+  at zero, end-to-end merge + selection + cancellation + progress and
+  the temporal-averaging proof. Verified locally with kotlinc 2.5.0 +
+  JUnitCore (**OK, 41 tests**) before pushing.
+
+### Night studio (Phase 8b) — `NightStudioActivity`
+
+- 2–8 night burst frames through the photo picker
+  (`PickMultipleVisualMedia` — zero storage permission) staged as
+  private timestamped copies under `filesDir/night/inbox`; an OPTIONAL
+  dark frame (lens-cap shot of the same burst) stages under
+  `filesDir/night/dark` — originals only ever read (§36).
+- After staging the planner meters the burst on the IO thread: every
+  frame decodes capped at 512 px and downsamples to a ~128 px metering
+  luma feeding `measureScene`/`measureMotion`; the plan readout shows
+  the target gain, the motion-ladder stack length and the dark-frame
+  decision, and the target-brightness SeekBar (20–60% display luma,
+  default 35%) replans instantly from the same stats.
+- EXIF exposure time + ISO derive each frame's EV offset relative to
+  the median gain and its relative noise sigma `2^(-ev/2)` exactly like
+  the Phase 7 studio, so mixed-exposure bursts normalize correctly.
+- Merge runs `NightPipeline` on Dispatchers.Default with cooperative
+  cancellation (`isCancelled = !isActive` + `Job.cancel()`) and live
+  progress; the result renders with plan/tone/per-frame stats; save to
+  MediaStore (Pictures/ProjectCamera, `NIGHT_` prefix, JPEG q95) and
+  share via ACTION_SEND.
+- Wiring: manifest entry + `NIGHT_MODE` intent action, launcher shortcut
+  **Night studio**, 36 `pc_night_*` strings + `pc_shortcut_night`,
+  `activity_night.xml` (pc_tools palette). Version 1.48.3-dev5
+  (code 85). Staged CI test step extended to
+  `net.sourceforge.opencamera.night.*`.
+
+### Phase 8 wiring fixes (2026-12-27)
+
+Two corrections to the Phase 8 wiring commit (e0966ef), both caught by
+reviewing the actual pushed diffs against the announced contract:
+
+1. `pc_tools_strings.xml` was pushed TRUNCATED (content stopped after
+   the entry-point block: every Phase 1-7 string block disappeared, no
+   closing `</resources>`, and the `pc_night_*` block was missing) —
+   restored in cc20672 with all Phase 1-7 blocks verbatim plus the full
+   36-string `pc_night_*` block.
+2. The manifest registration and the launcher shortcut announced in the
+   wiring commit message never landed in the diff (the exact Phase 3
+   failure pattern) — added in b7d3ad3: `NightStudioActivity` in the
+   manifest (tools theme, portrait, exported, NIGHT_MODE action) and the
+   **Night studio** launcher shortcut in `shortcuts.xml`.
+
+## Vendor extensions studio (Phase 9) — CameraX ExtensionsManager (§11 item 6)
+
+New additions under `net.sourceforge.opencamera.tools` + **Vendor
+extensions studio** screen — the OEM vendor extension modes of
+TECHNOLOGY_ANALYSIS.md §11 item 6 ("CameraX Extensions — Mode
+Night/Bokeh OEM di tools terpisah dulu"), implemented on the
+ExtensionsManager API of the CameraX 1.7.0 stack with one new stable
+dependency: `androidx.camera:camera-extensions:1.7.0` (newest stable on
+Google Maven, verified against maven-metadata.xml; 1.8.0-alpha01
+excluded per the stable-only convention). versionCode 86 /
+versionName 1.48.3-dev6.
+
+### Mode catalog (Phase 9a-9b) — `ExtensionModeCatalog` (pure JVM)
+
+- The catalog carries the stable mode metadata: the CameraX
+  `ExtensionMode` ints (mirroring NONE=0, BOKEH=1, HDR=2, NIGHT=3,
+  FACE_RETOUCH=4, AUTO=5 — values verified against the androidx API
+  surface, including the camera-extensions api txt of 1.7.0-rc01), a
+  stable key per mode for the activity's resource mapping, and the
+  studio display order (AUTO, NIGHT, HDR, BOKEH; DEFAULT_MODE = AUTO —
+  the vendor's own judgment is the safest opening state). The class
+  imports NO Android/CameraX classes, so the JVM suite pins it exactly
+  like the Phase 6-8 engine tests.
+- `selectorPlan(mode, oemAvailableModes)` encodes the Phase 9 fallback
+  policy as tested logic: a mode the OEM does not provide is NEVER
+  disabled — the studio binds the baseline camera selector and shows an
+  explicit hint instead; unknown modes degrade the same way instead of
+  crashing.
+- **9 JVM unit tests** under
+  `app/src/test/java/net/sourceforge/opencamera/tools/`:
+  four-mode coverage + display order, the androidx constant mirror (the
+  real `ExtensionMode` constants load fine on the JVM test classpath),
+  unique ints/keys, round trips, null rejections (NONE and FACE_RETOUCH
+  are deliberately outside the Phase 9 set), DEFAULT_MODE resolution and
+  the three selectorPlan behaviors (available → EXTENSION_SELECTOR,
+  missing → BASELINE_FALLBACK, unknown → BASELINE_FALLBACK).
+
+### Extensions studio (Phase 9c-9d) — `ExtensionsStudioActivity`
+
+- Live CameraX preview + mode cards built IN CODE from
+  `ExtensionModeCatalog.modes` (title, description, per-card status
+  line), so the UI can never drift from the tested catalog; the
+  activity maps the stable keys to the new `pc_ext_*` resources
+  (resources stay out of the catalog to keep it JVM-pure).
+- Startup: camera permission (reuses `android.permission.CAMERA` — no
+  new permission) → `ProcessCameraProvider` →
+  `ExtensionsManager.getInstanceAsync` → `isExtensionAvailable` per
+  mode on the back camera → per-card "OEM available" / "OEM missing →
+  standard camera" labels → the default mode (AUTO) binds. Top status
+  line: "Vendor support: N of 4 modes · active: <mode> (vendor pipeline
+  | standard camera)".
+- Tapping a mode rebinds Preview + ImageCapture through
+  `getExtensionEnabledCameraSelector`, so the OEM pipeline renders in
+  the viewfinder AND lands in the saved JPEG. Fallback policy in
+  action: an unavailable mode binds the baseline selector with an
+  explicit toast; a vendor selector that fails at bind time
+  (availability raced against capability) degrades to baseline with the
+  reason shown.
+- Capture: ImageCapture JPEG q95 to MediaStore (Pictures/ProjectCamera,
+  `EXT_` prefix, API 29+ scoped storage) and share via ACTION_SEND —
+  the same flow as the Phase 3-8 studios.
+- Wiring (Phase 9d): manifest entry + `EXTENSIONS` intent action,
+  launcher shortcut **Vendor extensions** (`pc_shortcut_extensions`),
+  `activity_extensions.xml` (pc_tools palette). A wiring-reproduction
+  slip (the Phase 1 exported-mandatory comment dropped from the
+  manifest) was caught by the post-push diff verification and restored
+  in the same phase — the Phase 3/8 lesson held.
+- The staged CI workflow copy now runs the scoped JVM test step with
+  `net.sourceforge.opencamera.tools.*` added; the matching ACTIVE-copy
+  re-apply was rejected again (403 — the documented workflows-permission
+  revocation), so activation rides the manual copy step or the pending
+  dev/modernize → master sync PR (see Workflows below).
+
 ## Workflows (`_docs/workflows/`) — repo rule: workflow files live in `_docs/`
 
 Workflow files live in `_docs/workflows/` (owner mandate — the standard
@@ -318,7 +620,15 @@ active**:
 
 - `_docs/workflows/android-build.yml` — mirror of the ACTIVE CI workflow
   (including the libncurses5/libtinfo5 install step that fixed
-  `:app:compileDebugRenderscript` on ubuntu-latest);
+  `:app:compileDebugRenderscript` on ubuntu-latest). Phase 8-9 note: the
+  scoped test step in the STAGED copy now also covers
+  `net.sourceforge.opencamera.night.*` (the 41 Phase 8 tests) and
+  `net.sourceforge.opencamera.tools.*` (the 9 Phase 9 catalog tests)
+  alongside `pipeline.*` and `hdrplus.*`; the 2026-12-27 re-apply
+  attempts to the ACTIVE copy were rejected again (403 — workflows
+  permission still revoked, including from the Phase 9 branch), so the
+  active copy keeps building without the JVM test step until the manual
+  copy step or the dev/modernize sync PR lands it;
 - `_docs/workflows/release.yml` — mirror of the ACTIVE tag-driven
   release workflow (assembleDebug + assembleRelease → artifacts →
   GitHub Release via softprops/action-gh-release@v2);
@@ -394,6 +704,26 @@ one small non-bot push runs CI on the fixed head) is documented in
 - [x] Phase 5: Live intelligence — LiteRT 2.5.0 (CompiledModel API)
       scene classifier + LiveMeter/FocusPeaking/CaptureAdvisor engines +
       live studio screen (`net.sourceforge.opencamera.live`).
+- [x] Phase 6: post-capture pipeline — AGC/LMC roadmap Tahap 1-5
+      (versioned .pcprofile profiles, tone/gamma curve + .cube LUT color
+      stage, coroutine job queue, provenance records, pipeline studio
+      screen, JVM unit tests) — see the Phase 6 section above and
+      `_docs/ROADMAP_AGC_LMC.md`.
+- [x] Phase 7: HDR+ multi-frame burst — exposure bracket planner +
+      Gaussian-pyramid coarse-to-fine alignment + robust linear-light
+      merge (`net.sourceforge.opencamera.hdrplus`, 46 JVM unit tests,
+      no new dependencies) + HDR+ burst studio screen — §11 item 3 of
+      TECHNOLOGY_ANALYSIS.md.
+- [x] Phase 8: Night mode multi-frame — Night Sight-style merge on the
+      Phase 7 engine (`net.sourceforge.opencamera.night`: planner +
+      dark-frame subtraction + tone map around the unchanged align/merge
+      core, 41 JVM unit tests, no new dependencies) + night studio
+      screen — the Night Mode row of TECHNOLOGY_ANALYSIS.md §3.
+- [x] Phase 9: vendor extensions studio — CameraX ExtensionsManager OEM
+      Night/Bokeh/HDR/Auto modes with an explicit baseline fallback
+      (`tools.ExtensionModeCatalog` pure-Kotlin catalog + 9 JVM unit
+      tests + `tools.ExtensionsStudioActivity`; §11 item 6 of
+      TECHNOLOGY_ANALYSIS.md).
 - [x] Workflows: `_docs/workflows/` is the single source of truth per the
       repo rule; android-build.yml + release.yml ACTIVE in
       `.github/workflows/` since 2026-12-26 02:46 (mirrors kept in sync).
@@ -402,6 +732,18 @@ one small non-bot push runs CI on the fixed head) is documented in
       `_docs/patches/0001-fix-retriever-release-ioexception.patch` as
       commit `2f856b9a`); CI green on `ff5e834b` (~05:00 UTC) — first
       green build since Phase 1.
+- [ ] Re-apply the staged `_docs/workflows/android-build.yml` to the
+      active copy: it now also runs the scoped JVM unit tests of the
+      pipeline, hdrplus, night AND tools packages (`testDebugUnitTest
+      --tests net.sourceforge.opencamera.pipeline.* --tests
+      net.sourceforge.opencamera.hdrplus.* --tests
+      net.sourceforge.opencamera.night.* --tests
+      net.sourceforge.opencamera.tools.*`). The 2026-12-27 sync attempts
+      — including the one from the Phase 9 branch itself — were rejected
+      again (403 — the integration token's workflows permission is still
+      revoked); the staged copy remains the pending activation per
+      `_docs/workflows/README.md`, and the dev/modernize sync PR carries
+      the last manually-pushed active-copy update (night filters).
 - [ ] Migrate the RenderScript HDR / noise-reduction / panorama pipeline
       (deprecated since API 31) to `RenderEffect` / custom GPU shaders —
       this also removes the `llvm-rs-cc`/libncurses5 CI dependency.
