@@ -1,14 +1,374 @@
 package net.sourceforge.opencamera.night
 
+import android.content.ContentValues
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.net.Uri
+import android.os.Bundle
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.widget.Button
+import android.widget.ImageView
+import android.widget.SeekBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.exifinterface.media.ExifInterface
+import androidx.lifecycle.lifecycleScope
+import java.io.File
+import java.io.IOException
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.log2
+import kotlin.math.pow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import net.sourceforge.opencamera.R
+import net.sourceforge.opencamera.hdrplus.HdrPlusPipeline
+import net.sourceforge.opencamera.hdrplus.ImageLuma
 
 /**
- * CI-bisect probe (2026-12-27): the full NightStudioActivity implementation
- * is temporarily replaced by this minimal stub to localize the PR #4 build
- * failure (two ~55 s runs; with org.gradle.caching=true everything except
- * the new night sources comes FROM-CACHE, so a fast failure points at the
- * incremental compile of the new Kotlin files). The full implementation is
- * preserved in the PR #4 diff (commit e0966ef) and is restored immediately
- * after the failing file is identified.
+ * CI-bisect probe 2 (2026-12-27): the FIRST HALF of NightStudioActivity
+ * (imports, properties, launchers, onCreate, staging) keeps its REAL
+ * bodies; the SECOND HALF (plan rendering, merge, save/share, helpers) is
+ * stubbed to Unit/neutral returns with signatures intact. All imports are
+ * kept so an unresolved-import error still reproduces here.
+ *
+ * Reading: GREEN => the compile error lives in the stubbed second half
+ * (restore + bisect that half next); RED => it lives in the kept first
+ * half (imports / onCreate / staging) - bisect that.
  */
-class NightStudioActivity : AppCompatActivity()
+class NightStudioActivity : AppCompatActivity() {
+
+    /** One staged burst frame plus its derived exposure metadata. */
+    private data class StagedFrame(
+        val file: File,
+        val displayName: String,
+        val exposureLabel: String,
+        val isoLabel: String,
+        /** log2(gain / median gain) when EXIF data is available, else null. */
+        val evOffsetStops: Double?,
+        /** Relative noise sigma 2^(-ev/2), or 1.0 when unknown. */
+        val noiseSigma: Double,
+    )
+
+    private lateinit var statusText: TextView
+    private lateinit var framesText: TextView
+    private lateinit var planText: TextView
+    private lateinit var statsText: TextView
+    private lateinit var preview: ImageView
+    private lateinit var pickButton: Button
+    private lateinit var pickDarkButton: Button
+    private lateinit var clearDarkButton: Button
+    private lateinit var targetLabel: TextView
+    private lateinit var targetSeek: SeekBar
+    private lateinit var mergeButton: Button
+    private lateinit var cancelButton: Button
+    private lateinit var saveButton: Button
+    private lateinit var shareButton: Button
+
+    private var staged: List<StagedFrame> = emptyList()
+    private var darkFile: File? = null
+    private var darkLabel: String? = null
+    private var sceneStats: NightPlanner.SceneStats? = null
+    private var motionStats: NightPlanner.MotionStats? = null
+    private var resultBitmap: Bitmap? = null
+    private var savedUri: Uri? = null
+    private var mergeJob: Job? = null
+
+    private val pickFramesLauncher = registerForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK_FRAMES)
+    ) { uris ->
+        if (uris.isNotEmpty()) stageFrames(uris)
+    }
+
+    private val pickDarkLauncher = registerForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) stageDarkFrame(uri)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_night)
+        title = getString(R.string.pc_night_title)
+
+        statusText = findViewById(R.id.text_night_status)
+        framesText = findViewById(R.id.text_night_frames)
+        planText = findViewById(R.id.text_night_plan)
+        statsText = findViewById(R.id.text_night_stats)
+        preview = findViewById(R.id.image_night_preview)
+        pickButton = findViewById(R.id.btn_night_pick)
+        pickDarkButton = findViewById(R.id.btn_night_pick_dark)
+        clearDarkButton = findViewById(R.id.btn_night_clear_dark)
+        targetLabel = findViewById(R.id.label_night_target)
+        targetSeek = findViewById(R.id.seek_night_target)
+        mergeButton = findViewById(R.id.btn_night_merge)
+        cancelButton = findViewById(R.id.btn_night_cancel)
+        saveButton = findViewById(R.id.btn_night_save)
+        shareButton = findViewById(R.id.btn_night_share)
+
+        pickButton.setOnClickListener {
+            pickFramesLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        }
+        pickDarkButton.setOnClickListener {
+            pickDarkLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        }
+        clearDarkButton.setOnClickListener {
+            darkFile = null
+            darkLabel = null
+            renderStatus()
+            renderPlan()
+        }
+        targetSeek.max = TARGET_MAX_PERCENT - TARGET_MIN_PERCENT
+        targetSeek.progress = DEFAULT_TARGET_PERCENT - TARGET_MIN_PERCENT
+        targetLabel.text = getString(R.string.pc_night_target_label, DEFAULT_TARGET_PERCENT)
+        targetSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                targetLabel.text = getString(R.string.pc_night_target_label, progress + TARGET_MIN_PERCENT)
+                if (fromUser) renderPlan()
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+        })
+        mergeButton.setOnClickListener { mergeNight() }
+        cancelButton.setOnClickListener {
+            mergeJob?.cancel()
+        }
+        saveButton.setOnClickListener { saveResult() }
+        shareButton.setOnClickListener { shareResult() }
+
+        setBusy(false)
+        renderStatus()
+        renderPlan()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        mergeJob?.cancel()
+    }
+
+    // ------------------------------------------------------------------
+    // Staging (REAL bodies - first half under test)
+    // ------------------------------------------------------------------
+
+    private fun stageFrames(uris: List<Uri>) {
+        lifecycleScope.launch {
+            try {
+                staged = withContext(Dispatchers.IO) { stageAll(uris) }
+                remeter()
+                renderFrames()
+                renderStatus()
+                renderPlan()
+            } catch (e: Exception) {
+                staged = emptyList()
+                sceneStats = null
+                motionStats = null
+                renderFrames()
+                renderStatus()
+                renderPlan()
+                showError(e)
+            }
+        }
+    }
+
+    /** Copies the picked frames into the private inbox and reads their EXIF gain. */
+    private fun stageAll(uris: List<Uri>): List<StagedFrame> {
+        val dir = File(filesDir, "night/inbox").apply { mkdirs() }
+        val stagedWithGain = ArrayList<Pair<StagedFrame, Double>>(uris.size)
+        for (uri in uris.take(MAX_PICK_FRAMES)) {
+            val displayName = queryDisplayName(uri) ?: "night_${System.currentTimeMillis()}.jpg"
+            val safe = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val target = File(dir, "${System.currentTimeMillis()}_$safe")
+            contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            } ?: throw IOException(getString(R.string.pc_night_not_an_image, displayName))
+
+            var gain = -1.0
+            var exposureLabel = "-"
+            var isoLabel = "-"
+            try {
+                val exif = ExifInterface(target.absolutePath)
+                val exposureSeconds = exif.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, -1.0)
+                val iso = exif.getAttributeInt(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, -1)
+                exposureLabel = when {
+                    exposureSeconds <= 0 -> "-"
+                    exposureSeconds >= 1.0 -> String.format(Locale.US, "%.1f s", exposureSeconds)
+                    else -> String.format(Locale.US, "1/%.0f s", 1.0 / exposureSeconds)
+                }
+                isoLabel = if (iso > 0) iso.toString() else "-"
+                if (exposureSeconds > 0 && iso > 0) gain = exposureSeconds * iso
+            } catch (e: Exception) {
+                // Unreadable EXIF -> the frame merges with neutral metadata.
+            }
+            stagedWithGain.add(
+                StagedFrame(target, displayName, exposureLabel, isoLabel, null, 1.0) to gain
+            )
+        }
+
+        // EV offsets relative to the MEDIAN gain (same convention as the
+        // Phase 7 studio): the median frame sits at 0 EV and the pipeline's
+        // reference selection keeps it.
+        val gains = stagedWithGain.map { it.second }.filter { it > 0 }.sorted()
+        val median = when {
+            gains.isEmpty() -> -1.0
+            gains.size % 2 == 1 -> gains[gains.size / 2]
+            else -> (gains[gains.size / 2 - 1] + gains[gains.size / 2]) / 2.0
+        }
+        return stagedWithGain.map { (frame, gain) ->
+            if (gain > 0 && median > 0) {
+                val ev = log2(gain / median)
+                frame.copy(evOffsetStops = ev, noiseSigma = 2.0.pow(-ev / 2.0))
+            } else {
+                frame
+            }
+        }
+    }
+
+    private fun stageDarkFrame(uri: Uri) {
+        lifecycleScope.launch {
+            try {
+                val (file, name) = withContext(Dispatchers.IO) { stageDark(uri) }
+                darkFile = file
+                darkLabel = name
+                remeter()
+                renderStatus()
+                renderPlan()
+            } catch (e: Exception) {
+                darkFile = null
+                darkLabel = null
+                renderStatus()
+                renderPlan()
+                showError(e)
+            }
+        }
+    }
+
+    private fun stageDark(uri: Uri): Pair<File, String> {
+        val dir = File(filesDir, "night/dark").apply { mkdirs() }
+        val displayName = queryDisplayName(uri) ?: "dark_${System.currentTimeMillis()}.jpg"
+        val safe = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val target = File(dir, "${System.currentTimeMillis()}_$safe")
+        contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        } ?: throw IOException(getString(R.string.pc_night_not_an_image, displayName))
+        return target to displayName
+    }
+
+    /**
+     * Meters the staged burst on the IO thread: capped decodes feed the
+     * planner's scene and motion statistics. The reference for the scene
+     * stats is the frame closest to 0 EV (the pipeline's reference).
+     */
+    private fun remeter() {
+        if (staged.size < 2) {
+            sceneStats = null
+            motionStats = null
+            return
+        }
+        val lumas = staged.map { meterLuma(it.file) }
+        var refIndex = 0
+        for (i in staged.indices) {
+            val ev = staged[i].evOffsetStops ?: 0.0
+            val refEv = staged[refIndex].evOffsetStops ?: 0.0
+            if (abs(ev) < abs(refEv)) refIndex = i
+        }
+        sceneStats = NightPlanner.measureScene(lumas[refIndex])
+        motionStats = NightPlanner.measureMotion(lumas)
+    }
+
+    /** Decodes capped at [MAX_METER_DIMENSION] and downsamples to a metering luma. */
+    private fun meterLuma(file: File): ImageLuma {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw IOException(getString(R.string.pc_night_not_an_image, file.name))
+        }
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_METER_DIMENSION) sample *= 2
+        val decoded = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: throw IOException(getString(R.string.pc_night_not_an_image, file.name))
+        val pixels = IntArray(decoded.width * decoded.height)
+        decoded.getPixels(pixels, 0, decoded.width, 0, 0, decoded.width, decoded.height)
+        decoded.recycle()
+        var luma = ImageLuma.fromArgb(pixels, decoded.width, decoded.height)
+        while (maxOf(luma.width, luma.height) > METER_LUMA_SIDE && luma.width / 2 > 0 && luma.height / 2 > 0) {
+            luma = luma.downsample()
+        }
+        return luma
+    }
+
+    // ------------------------------------------------------------------
+    // SECOND HALF UNDER PROBE - real signatures, stubbed bodies
+    // ------------------------------------------------------------------
+
+    private fun currentPlan(): NightPlanner.NightPlan? = null
+
+    private fun renderPlan() = Unit
+
+    private fun renderFrames() = Unit
+
+    private fun renderStatus() = Unit
+
+    private fun mergeNight() = Unit
+
+    private fun buildFrameInputs(): List<HdrPlusPipeline.FrameInput> = emptyList()
+
+    private fun decodeDark(file: File): NightPipeline.DarkFrame = TODO("probe")
+
+    private fun decodeUpright(file: File): Bitmap = TODO("probe")
+
+    private fun buildStatsText(result: NightPipeline.NightResult, durationMs: Long): String = ""
+
+    private fun saveResult() = Unit
+
+    private fun saveToMediaStore(bitmap: Bitmap): Uri? = null
+
+    private fun shareResult() = Unit
+
+    private fun setBusy(busy: Boolean) = Unit
+
+    private fun showError(e: Exception) = Unit
+
+    private fun queryDisplayName(uri: Uri): String? = null
+
+    private fun fmt(value: Double): String = ""
+
+    companion object {
+        /** Photo picker batch cap (night stacks tolerate up to 8 frames). */
+        const val MAX_PICK_FRAMES = 8
+
+        /** Minimum frames for a meaningful merge. */
+        const val MIN_MERGE_FRAMES = 2
+
+        /** Decode cap on the longest side, mirroring the Phase 7 policy. */
+        const val MAX_BURST_DIMENSION = 2048
+
+        /** Metering decode cap (plan stats run on small planes). */
+        const val MAX_METER_DIMENSION = 512
+
+        /** Metering luma target side after downsampling. */
+        const val METER_LUMA_SIDE = 128
+
+        /** Target-brightness SeekBar range, in display-luma percent. */
+        const val TARGET_MIN_PERCENT = 20
+        const val TARGET_MAX_PERCENT = 60
+        const val DEFAULT_TARGET_PERCENT = 35
+
+        const val JPEG_QUALITY = 95
+    }
+}
