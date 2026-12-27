@@ -37,15 +37,30 @@ import net.sourceforge.opencamera.hdrplus.HdrPlusPipeline
 import net.sourceforge.opencamera.hdrplus.ImageLuma
 
 /**
- * CI-bisect probe 3 (2026-12-27): probe 2 (first half real, second half
- * stubbed) went GREEN in 91 s - the compile error is in one of the
- * SECOND-HALF method bodies. Probe 3 restores the MERGE section with real
- * bodies (currentPlan, renderPlan, renderFrames, renderStatus, mergeNight,
- * buildFrameInputs, decodeDark, decodeUpright, buildStatsText) while the
- * save/share/helper section stays stubbed. All imports stay.
+ * PROJECT_CAMERA Phase 8 (TECHNOLOGY_ANALYSIS.md §3 "Night Mode"): night
+ * studio - the UI for the Night Sight-style merge of
+ * [net.sourceforge.opencamera.night], running on the Phase 7 HDR+ engine.
  *
- * Reading: GREEN => the error is in the still-stubbed save/share/helper
- * section; RED => it is in the merge section just restored.
+ * Flow (same studio patterns as the Phase 3-7 screens):
+ *  - [MIN_MERGE_FRAMES]-[MAX_PICK_FRAMES] burst frames are picked through
+ *    the Android photo picker (zero storage permission) and staged as
+ *    private copies under filesDir/night/inbox; an optional dark frame
+ *    (lens-cap shot of the same burst) stages under filesDir/night/dark.
+ *    Originals are only ever read (§36), never overwritten.
+ *  - After staging, the planner meters the burst on the IO thread: a
+ *    [MAX_METER_DIMENSION]-capped decode of every frame feeds
+ *    [NightPlanner.measureScene] / [NightPlanner.measureMotion], and the
+ *    plan (positive gain, stack length, dark-frame decision) renders as a
+ *    readout. The target brightness SeekBar (20-60% display luma) replans
+ *    instantly from the same stats.
+ *  - Merge runs the [NightPipeline] on Dispatchers.Default with progress
+ *    and cooperative cancellation; the result is previewed, saved to
+ *    MediaStore (Pictures/ProjectCamera, JPEG q95) or shared.
+ *
+ * EXIF exposure time + ISO derive each frame's EV offset relative to the
+ * median gain and its relative noise sigma exactly as in the Phase 7
+ * studio, so mixed-exposure bursts normalize correctly. Entry points:
+ * launcher shortcut or the NIGHT_MODE intent action.
  */
 class NightStudioActivity : AppCompatActivity() {
 
@@ -163,7 +178,7 @@ class NightStudioActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------------
-    // Staging (REAL bodies - clean per probe 2)
+    // Staging
     // ------------------------------------------------------------------
 
     private fun stageFrames(uris: List<Uri>) {
@@ -313,7 +328,7 @@ class NightStudioActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------------
-    // MERGE SECTION (REAL bodies - under probe 3)
+    // Plan rendering
     // ------------------------------------------------------------------
 
     private fun currentPlan(): NightPlanner.NightPlan? {
@@ -388,6 +403,10 @@ class NightStudioActivity : AppCompatActivity() {
             statusText.append("\n").append(getString(R.string.pc_night_dark_loaded, it))
         }
     }
+
+    // ------------------------------------------------------------------
+    // Merge
+    // ------------------------------------------------------------------
 
     private fun mergeNight() {
         if (mergeJob?.isActive == true) return
@@ -539,22 +558,101 @@ class NightStudioActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------------
-    // SAVE/SHARE + HELPERS (still stubbed)
+    // Save / share
     // ------------------------------------------------------------------
 
-    private fun saveResult() = Unit
+    private fun saveResult() {
+        val bitmap = resultBitmap ?: run {
+            Toast.makeText(this, R.string.pc_night_no_input, Toast.LENGTH_SHORT).show()
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                val uri = withContext(Dispatchers.IO) { saveToMediaStore(bitmap) }
+                    ?: throw IOException("MediaStore rejected the insert")
+                savedUri = uri
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@NightStudioActivity, R.string.pc_night_saved, Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { showError(e) }
+            }
+        }
+    }
 
-    private fun saveToMediaStore(bitmap: Bitmap): Uri? = null
+    /** MediaStore insert under Pictures/ProjectCamera; JPEG q95 (API 29+). */
+    private fun saveToMediaStore(bitmap: Bitmap): Uri? {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "NIGHT_${System.currentTimeMillis()}.jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/ProjectCamera")
+        }
+        val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: return null
+        contentResolver.openOutputStream(uri)?.use { stream ->
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)) {
+                throw IOException("JPEG compression failed")
+            }
+        } ?: throw IOException("could not open the MediaStore output stream")
+        return uri
+    }
 
-    private fun shareResult() = Unit
+    private fun shareResult() {
+        val bitmap = resultBitmap ?: run {
+            Toast.makeText(this, R.string.pc_night_no_input, Toast.LENGTH_SHORT).show()
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                val uri = savedUri ?: withContext(Dispatchers.IO) { saveToMediaStore(bitmap) }
+                    ?: throw IOException("MediaStore rejected the insert")
+                savedUri = uri
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/jpeg"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                withContext(Dispatchers.Main) {
+                    startActivity(Intent.createChooser(send, getString(R.string.pc_night_share)))
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { showError(e) }
+            }
+        }
+    }
 
-    private fun setBusy(busy: Boolean) = Unit
+    // ------------------------------------------------------------------
+    // Shared helpers
+    // ------------------------------------------------------------------
 
-    private fun showError(e: Exception) = Unit
+    private fun setBusy(busy: Boolean) {
+        pickButton.isEnabled = !busy
+        pickDarkButton.isEnabled = !busy
+        clearDarkButton.isEnabled = !busy
+        targetSeek.isEnabled = !busy
+        mergeButton.isEnabled = !busy
+        cancelButton.isEnabled = busy
+        saveButton.isEnabled = !busy && resultBitmap != null
+        shareButton.isEnabled = !busy && resultBitmap != null
+    }
 
-    private fun queryDisplayName(uri: Uri): String? = null
+    private fun showError(e: Exception) {
+        setBusy(false)
+        Toast.makeText(
+            this,
+            getString(R.string.pc_night_error, e.message ?: e.javaClass.simpleName),
+            Toast.LENGTH_LONG,
+        ).show()
+    }
 
-    private fun fmt(value: Double): String = ""
+    private fun queryDisplayName(uri: Uri): String? = try {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun fmt(value: Double): String = String.format(Locale.US, "%.2f", value)
 
     companion object {
         /** Photo picker batch cap (night stacks tolerate up to 8 frames). */
