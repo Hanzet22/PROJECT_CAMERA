@@ -654,6 +654,98 @@ scene intelligence active.
   invoke on the sandbox CPU), full-int8 path exercised too (pseudo-random
   calibration fallback — real photos recommended).
 
+## GPU compute foundation (Phase 11a) — RenderScript migration begins (§11 item 4)
+
+The first stage of the open roadmap item — migrate the legacy RenderScript
+HDR/NR/panorama pipeline (deprecated since API 31) to GPU compute — lands as
+a self-contained GLES 3.1 compute stack under
+`net.sourceforge.opencamera.gpu` (Kotlin). Per the TECHNOLOGY_ANALYSIS.md
+§11 item 4 plan ("Port `src/main/rs` (HDR/NR/panorama) satu script per PR"),
+this stage delivers the transport + policy + the FIRST script port
+(`create_mtb.rs`); the RenderScript path itself stays untouched and
+compiling until the last script of the arc is ported, so every stage ships
+green.
+
+### Migration arc (one script per PR)
+
+| Stage | Script (`app/src/main/rs`) | Status |
+| --- | --- | --- |
+| 11a (this phase) | foundation + `create_mtb.rs` (3 kernels: create_mtb / create_greyscale / create_greyscale_f) | done |
+| 11b | `align_mtb.rs` (align_mtb + align; SSBO error accumulation) | pending |
+| 11c | `process_avg.rs` (avg / avg_multi / compute_diff — the NR Wiener temporal merge) | pending |
+| 11d | `avg_brighten.rs` | pending |
+| 11e | `histogram_compute.rs` + `histogram_adjust.rs` | pending |
+| 11f | `process_hdr.rs` | pending |
+| 11g | `pyramid_blending.rs` | pending |
+| 11h | `feature_detector.rs` + `calculate_sharpness.rs` | pending |
+| switchover | legacy processors call the GPU seam instead of `ScriptC_*`; `buildFeatures.renderScript` dropped; ncurses CI step removed | pending |
+
+### Foundation — `net.sourceforge.opencamera.gpu`
+
+- `GpuComputePolicy` (pure Kotlin, JVM-tested): `GpuDeviceInfo` capability
+  snapshot (GLES version, compute work group limits, max texture size),
+  ceil-division dispatch math (`workGroupsNeeded`, `WorkDispatch`) and the
+  route policy — GPU when the context is ES 3.1+ and the 16×16 local group
+  fits the driver limits (`isComputeCapable`, `dispatchFor` returns null
+  instead of throwing), CPU reference otherwise. ES 3.1 minimum-maximum
+  devices (128 invocations) are explicitly rejected to CPU by the
+  256-invocation group limit.
+- `MtbShaderSources` (pure Kotlin, JVM-tested): GLSL ES 3.10 compute
+  programs — one program per RS kernel entry point. The port inverts the RS
+  window mapping (`result(x, y)` reads the input at `start + result`)
+  which is mathematically identical to the RS `x - start_x` store while
+  guaranteeing every thread writes inside the output image. u8 kernels read
+  `rgba8ui` (exact uchar4 bytes from ARGB_8888 copyPixelsToBuffer); the
+  float variant reads `rgba32f` (ES 3.1 image units have no rgb32f layout;
+  alpha unused). All outputs store `rgba8ui` for the universally-supported
+  renderable/readback path; the Kotlin API still exposes the single-byte
+  MTB (the RS `Element.U8` wire format). The `diff <= 4` noise band is kept
+  equal to `min_diff_c` in `HDRProcessor.autoAlignment()`.
+- `CpuMtbKernels` (pure Kotlin, JVM-tested): 1:1 CPU ports of the same
+  kernel math over ARGB int / float triplet inputs — the parity oracle the
+  GLSL must match on device (Phase 11b A/B), the CPU fallback, and the
+  documented semantics. `clampMedianValue` mirrors the
+  HDRProcessor.autoAlignment clamp (`min_diff_c+1..255-(min_diff_c+1)`);
+  the float quantization reproduces the RS
+  `(uchar)clamp(v + 0.5f, 0, 255)` truncation.
+- `Gles31ComputeRuntime` (Android-bound): offscreen EGL pbuffer context
+  (ES 3.1 requested first, 3.0 degrade so the policy routes CPU instead of
+  crashing), program compile/link with log capture, rgba8ui/rgba32f
+  texture upload, `glDispatchCompute` + memory barrier + `glFinish`,
+  FBO readback (`GL_RGBA_INTEGER`/`GL_UNSIGNED_BYTE` — ES 3.1 has no
+  client-visible SSBO readback). Capability probing via
+  `GL_MAX_COMPUTE_WORK_GROUP_*`. close() never calls `eglTerminate` (the
+  display connection is process-wide and shared with CameraX).
+- `MtbGpuOps` (Android-bound facade): GPU-first routing with TOTAL
+  degradation to the CPU reference on any transport failure
+  (`GpuComputeException`/OOM) — caller-coordinate bugs still throw
+  identically on both routes. `MtbResult` carries the
+  `MtbRoute` (GPU_GLES31 / CPU_FALLBACK) provenance for the Phase 11b A/B
+  verification and wiring. GL calls are confined under one lock, mirroring
+  the Phase 5 LiteRT single-thread confinement discipline.
+- **37 JVM unit tests** (`GpuComputePolicyTest` 14 / `MtbShaderSourcesTest`
+  10 / `CpuMtbKernelsTest` 13): ceil dispatch math + limits matrix (ES 3.0
+  → CPU, 128-invocation minimum devices → CPU, texture/work-group-count
+  ceilings), shader structural invariants (version header, local size,
+  uniform declarations, zero RS tokens, one main per program, the exact
+  threshold ladder + quantization in the sources), and the numeric oracle
+  (hand-computed golden MTBs, window mapping, both noise-band edges,
+  clamp, float truncation). Verified locally with kotlinc 2.5.0 +
+  JUnitCore (**OK, 37 tests**) before pushing.
+
+### Scope honesty
+
+Nothing wires the GPU seam into the legacy processors yet — by design. The
+upstream capture engine stays byte-identical through 11a; the
+`ScriptC_create_mtb` call sites in `HDRProcessor` are replaced only in the
+switchover stage, after every script of the family is ported and the
+device A/B verification has run. The `buildFeatures.renderScript true`
+flag and the ncurses CI step live until that PR (the migration's own
+acceptance criteria). versionCode 87 / 1.48.3-dev7; the scoped CI test
+step now covers `net.sourceforge.opencamera.gpu.*` in the STAGED copy
+(the ACTIVE-copy update again rides the manual copy step — the
+workflows-permission 403 repeated on this branch's first wiring push).
+
 ## Workflows (`_docs/workflows/`) — repo rule: workflow files live in `_docs/`
 
 Workflow files live in `_docs/workflows/` (owner mandate — the standard
@@ -675,7 +767,11 @@ active**:
   attempts to the ACTIVE copy were rejected again (403 — workflows
   permission still revoked, including from the Phase 9 branch), so the
   active copy keeps building without the JVM test step until the manual
-  copy step or the dev/modernize sync PR lands it;
+  copy step or the dev/modernize sync PR lands it. PR #9 (merged
+  2026-12-28) landed the Phase 6-9 test step on master's ACTIVE copy;
+  the Phase 11a `gpu.*` filter is staged and again awaits the manual
+  copy step (the ACTIVE-copy push from the Phase 11a branch was rejected
+  with the same 403).
 - `_docs/workflows/release.yml` — mirror of the ACTIVE tag-driven
   release workflow (assembleDebug + assembleRelease → artifacts →
   GitHub Release via softprops/action-gh-release@v2);
@@ -790,10 +886,20 @@ one small non-bot push runs CI on the fixed head) is documented in
       again (403 — the integration token's workflows permission is still
       revoked); the staged copy remains the pending activation per
       `_docs/workflows/README.md`, and the dev/modernize sync PR carries
-      the last manually-pushed active-copy update (night filters).
-- [ ] Migrate the RenderScript HDR / noise-reduction / panorama pipeline
-      (deprecated since API 31) to `RenderEffect` / custom GPU shaders —
-      this also removes the `llvm-rs-cc`/libncurses5 CI dependency.
+      the last manually-pushed active-copy update (night filters). PR #9
+      (merged 2026-12-28) landed the Phase 6-9 test step on master's
+      ACTIVE copy; the Phase 11a `gpu.*` filter is staged and again
+      awaits the manual copy step (the ACTIVE-copy push from the Phase
+      11a branch was rejected with the same 403).
+- [~] Migrate the RenderScript HDR / noise-reduction / panorama pipeline
+      (deprecated since API 31) to GPU compute shaders — this also removes
+      the `llvm-rs-cc`/libncurses5 CI dependency. **IN PROGRESS — Phase 11a
+      done (2026-12-28)**: GLES 3.1 compute foundation
+      (`net.sourceforge.opencamera.gpu`: policy + shader sources + CPU
+      reference + EGL runtime + facade, 37 JVM tests) + the first script
+      port `create_mtb.rs`; the one-script-per-PR arc and its stages are
+      tabulated in the Phase 11a section above. `buildFeatures.renderScript`
+      and the ncurses CI step drop in the switchover PR after 11b–11h.
 - [x] Phase 10: reference scene model export pipeline —
       `_docs/scene-model/export_pc_scene_model.py` +
       `_docs/SCENE-MODEL-EXPORT.md` (MobileNetV2 classifier sliced to a

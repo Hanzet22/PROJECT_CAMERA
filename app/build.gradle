@@ -84,6 +84,16 @@ apply plugin: 'org.jetbrains.kotlin.plugin.serialization'
 //   baseline fallback when the vendor implementation is missing
 //   (TECHNOLOGY_ANALYSIS.md §11 item 6).
 //
+// Phase 11a notes:
+// - No new dependencies: the GLES 3.1 compute foundation
+//   (net.sourceforge.opencamera.gpu) is pure Kotlin + android.opengl
+//   (EGL14 / GLES31, core since API 21+, minSdk 29 covered) - the
+//   create_mtb.rs port of the RenderScript migration
+//   (TECHNOLOGY_ANALYSIS.md §11 item 4, one script per PR) runs on the
+//   device's own GPU driver with a pure-Kotlin CPU reference fallback.
+//   buildFeatures.renderScript stays on until the LAST script of the arc
+//   is ported (the switchover PR).
+//
 // Dependency verification pass (2026-12-26, metadata checked against
 // Google Maven / Maven Central):
 // - CameraX 1.7.0, Material 1.14.0, lifecycle 2.11.1, coroutines 1.11.0,
@@ -101,8 +111,8 @@ android {
         applicationId 'com.hanzet22.projectcamera'
         minSdk 29
         targetSdk 36
-        versionCode 86
-        versionName '1.48.3-dev6'
+        versionCode 87
+        versionName '1.48.3-dev7'
 
         renderscriptTargetApi 21
 
@@ -119,7 +129,8 @@ android {
         buildConfig true
         // AGP 8.x disables RenderScript compilation by default; the legacy
         // HDR/NR/panorama pipeline (src/main/rs) still needs it until the
-        // Phase 3 migration to RenderEffect/GPU shaders.
+        // Phase 11 GPU compute migration (one script per PR, §11 item 4)
+        // reaches its switchover PR.
         renderScript true
     }
 

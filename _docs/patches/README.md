@@ -26,6 +26,7 @@ patch. Solusinya salah satu dari:
 | --- | --- | --- |
 | `0001-fix-retriever-release-ioexception.patch` | Perbaikan CI 2 baris: multi-catch `IOException` untuk `MediaMetadataRetriever.release()` di `MainActivity.java` (baris ~3352) dan `MyApplicationInterface.java` (baris ~2294); wajib sejak compileSdk 36 | **TER-APPLY** — oleh `github-actions[bot]`, commit `2f856b9a` (26 Des 04:44 UTC): tepat +2/−2 baris di kedua file |
 | `0002-docs-ci-green-verification-and-patch-channel.patch` | Pembaruan dokumen (MODERNIZATION.md + TECHNOLOGY_ANALYSIS.md) | Sudah diaplikasikan manual via API contents (26 Des) — dilewati otomatis oleh gate per-patch saat run pertama |
+| `0003-phase10-modernization-scene-model-section.patch` | Bagian Phase 10 (scene model export pipeline) + roadmap di MODERNIZATION.md | **TER-APPLY** — oleh `github-actions[bot]`, commit `ffc595b` (28 Des): byte-terverifikasi terhadap target hash `35ad8ac` |
 
 ## Riwayat aktivasi
 

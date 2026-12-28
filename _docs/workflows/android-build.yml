@@ -31,7 +31,15 @@
 # rejected again (403 - the integration token's workflows permission is
 # still revoked), so the active copy keeps building without the JVM test
 # step until the manual copy step (guide: _docs/workflows/README.md) or
-# the dev/modernize sync PR lands it.
+# the dev/modernize sync PR lands it (PR #9 landed the Phase 6-9 test
+# step on master's ACTIVE copy on 2026-12-28).
+#
+# Phase 11a: the scoped test step now covers the gpu package too
+# (net.sourceforge.opencamera.gpu.* - the GLES 3.1 compute foundation +
+# create_mtb.rs port JVM pins of the RenderScript migration). As with
+# Phase 9, the ACTIVE-copy update rides the manual copy step (guide:
+# _docs/workflows/README.md) — this branch's push of the ACTIVE copy was
+# rejected with the documented workflows-permission 403.
 
 name: Android build
 
@@ -89,8 +97,8 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
 
-      - name: Run pipeline + hdrplus + night + tools unit tests (JVM)
-        run: ./gradlew testDebugUnitTest --tests "net.sourceforge.opencamera.pipeline.*" --tests "net.sourceforge.opencamera.hdrplus.*" --tests "net.sourceforge.opencamera.night.*" --tests "net.sourceforge.opencamera.tools.*" --stacktrace
+      - name: Run pipeline + hdrplus + night + tools + gpu unit tests (JVM)
+        run: ./gradlew testDebugUnitTest --tests "net.sourceforge.opencamera.pipeline.*" --tests "net.sourceforge.opencamera.hdrplus.*" --tests "net.sourceforge.opencamera.night.*" --tests "net.sourceforge.opencamera.tools.*" --tests "net.sourceforge.opencamera.gpu.*" --stacktrace
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
